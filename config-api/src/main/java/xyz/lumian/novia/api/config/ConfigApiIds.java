@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -69,12 +69,6 @@ public class ConfigApiIds
     {
         //**************************************************************************************************************
         public static final Identifier CATEGORY_GENERAL = of("general");
-    }
-    
-    public static abstract class Registry
-    {
-        //**************************************************************************************************************
-        public static final Identifier CONFIG_OVERRIDE = Identifier.fromNamespaceAndPath("novia", "config");
     }
     
     public static abstract class ResourceListener

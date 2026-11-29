@@ -1,3 +1,9 @@
+//// NO CHANGES ABOVE HERE
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////  USER DEF ZONE 🔓 /////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/// CHANGE REPOSITORY FOR YOUR MOD LOADER
+
 pluginManagement {
     repositories {
         maven {
@@ -10,6 +16,15 @@ pluginManagement {
     }
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////  USER DEF ZONE 🔓 /////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//// NO CHANGES BELOW HERE
+
+
+
+final loader = getProperty("loader_name")
+
 dependencyResolutionManagement {
     versionCatalogs {
         create('libs') {
@@ -19,24 +34,30 @@ dependencyResolutionManagement {
             from(files('../gradle/feature.versions.toml'))
         }
         create('platform') {
-            from(files('../gradle/fabric.versions.toml'))
+            from(files("../gradle/${loader}.versions.toml"))
         }
     }
 }
 
-final def feature_modules = [
-	'core',
-	//'config',
-	'gui',
-	'yaml'
-]
+buildscript {
+	repositories { mavenCentral() }
 
-rootProject.name = 'Novia Fabric'
-feature_modules.forEach { module ->
-    final def module_name = "../${module}-api"
-    include module_name
-    project(":${module_name}").name = "${module}-api"
+    dependencies {
+        classpath('org.tomlj:tomlj:1.1.1')
+    }
 }
 
-include "../test-mod"
-project(":../test-mod").name = "test-mod"
+rootProject.name = "novia-${loader}"
+
+final t_file   = file('../gradle/feature.versions.toml')
+final toml     = org.tomlj.Toml.parse(t_file.toPath())
+final features = toml.getTable('bundles').getArray('features').toList()
+
+features.forEach { module ->
+    final def module_name = "../${module}-api"
+    include module_name
+    project(":${module_name}").name = "novia-${module}-api-${loader}"
+}
+
+include '../test-mod'
+project(':../test-mod').name = 'test-mod'

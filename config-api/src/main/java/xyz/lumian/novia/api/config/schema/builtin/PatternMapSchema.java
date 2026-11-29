@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,13 +36,8 @@
 package xyz.lumian.novia.api.config.schema.builtin;
 
 import com.google.common.collect.ImmutableMap;
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import xyz.lumian.novia.api.config.schema.IPropertySchema;
-import xyz.lumian.novia.api.core.serialisation.Value;
-import xyz.lumian.novia.api.core.serialisation.codec.NoviaCodecs;
 
 import java.util.*;
 import java.util.regex.Pattern;
@@ -51,92 +46,68 @@ import java.util.stream.Collectors;
 
 
 //**********************************************************************************************************************
-public record PatternMapSchema(ImmutableMap<Pattern, IPropertySchema> patternProperties)
-    implements IPropertySchema
+public record PatternMapSchema<T>(
+    ImmutableMap<Pattern, IPropertySchema<T>> patternProperties,
+    Optional<IPropertySchema<T>>              additionalProperties
+) implements IPropertySchema<Map<String, T>>
 {
     //******************************************************************************************************************
-    public static final PatternMapSchema DEFAULT = new PatternMapSchema(ImmutableMap.of());
-    
-    //******************************************************************************************************************
-    public PatternMapSchema(final Map<Pattern, IPropertySchema> patternProperties)
+    public PatternMapSchema(final ImmutableMap<Pattern, IPropertySchema<T>> patternProperties,
+                            final IPropertySchema<T>                        additionalProperties)
     {
-        this(ImmutableMap.copyOf(patternProperties));
+        this(patternProperties, Optional.of(additionalProperties));
     }
     
-    //==================================================================================================================
-    @Override public Value.Type getType()    { return Value.Type.MAP; }
-    @Override public String     getTrigger() { return "patternProperties"; }
-    
-    @Override
-    public MapCodec<PatternMapSchema> createMapCodec(final Codec<IPropertySchema> parent)
+    public PatternMapSchema(final ImmutableMap<Pattern, IPropertySchema<T>> patternProperties)
     {
-        return RecordCodecBuilder
-            .mapCodec(instance -> instance
-                .group(
-                    Value.Type.CODEC
-                        .optionalFieldOf("type")
-                        .validate(SchemaCodecHelper.createTypedValidator(Value.Type.MAP, "patternProperties"))
-                        .forGetter(s -> Optional.empty()),
-                    Codec
-                        .unboundedMap(NoviaCodecs.PATTERN, parent)
-                        .fieldOf("patternProperties")
-                        .forGetter(PatternMapSchema::patternProperties))
-                .apply(instance, ((type, patterns) -> new PatternMapSchema(ImmutableMap.copyOf(patterns)))));
+        this(patternProperties, Optional.of(new SuccessSchema<>()));
+    }
+    
+    public PatternMapSchema(final Map<Pattern, IPropertySchema<T>> patternProperties,
+                            final IPropertySchema<T>               additionalProperties)
+    {
+        this(ImmutableMap.copyOf(patternProperties), Optional.of(additionalProperties));
+    }
+    
+    public PatternMapSchema(final Map<Pattern, IPropertySchema<T>> patternProperties)
+    {
+        this(ImmutableMap.copyOf(patternProperties), Optional.of(new SuccessSchema<>()));
     }
     
     //==================================================================================================================
     @Override
-    public DataResult<Value> validateValue(final Value value)
+    public DataResult<Map<String, T>> validateValue(final Map<String, T> value)
     {
-        final Map<Value, Value> entries = value.getMap();
-        
-        for (final var entry : entries.entrySet())
+        for (final var entry : value.entrySet())
         {
-            final String                        key      = entry.getKey().asString();
-            final Map<Pattern, IPropertySchema> matching = this.patternProperties
-                .entrySet()
-                .stream()
+            final String key      = entry.getKey();
+            final T      property = entry.getValue();
+            
+            final Map<Pattern, IPropertySchema<T>> matching = this.patternProperties.entrySet().stream()
                 .filter(e -> e.getKey().matcher(key).matches())
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
             
             if (matching.isEmpty())
             {
-                return DataResult.error(() ->
-                    "None of map schema property patterns ([%s]) matched property name '%s'".formatted(
-                        this.patternProperties
-                            .keySet()
-                            .stream()
-                            .map(Pattern::pattern)
-                            .collect(Collectors.joining(", ")),
-                        key));
-            }
-            
-            final Value sub_value = entry.getValue();
-            boolean     matched   = false;
-            
-            for (final var sub_schema : matching.values())
-            {
-                final DataResult<Value> result = sub_schema.validateValue(sub_value);
-                
-                if (result.isSuccess())
+                if (this.additionalProperties.isPresent())
                 {
-                    matched = true;
-                    break;
+                    final DataResult<T> additional_result = this.additionalProperties.orElseThrow()
+                        .validateValue(property);
+                    
+                    return (additional_result.isSuccess()
+                        ? DataResult.success(value)
+                        : this.compileError(
+                            value,
+                           (() -> "key '%s' did not match any pattern, "
+                            + "value did not match additional properties schema")));
                 }
+                
+                return this.compileError(value, (() -> "none of property patterns match key '" + key + '\''));
             }
             
-            if (!matched)
+            if (matching.values().stream().noneMatch(schema -> schema.validateValue(property).isSuccess()))
             {
-                return DataResult.error(() ->
-                    ("None of matching map schema property patterns ([%s]) given sub-schemas "
-                        + "matched property's '%s' value '%s'").formatted(
-                            matching
-                                .keySet()
-                                .stream()
-                                .map(Pattern::pattern)
-                                .collect(Collectors.joining(", ")),
-                            key,
-                            sub_value.asString()));
+                return this.compileError(value, (() -> "none of schemas match property '" + entry.getKey() + '\''));
             }
         }
         

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,14 +35,13 @@
  */
 package xyz.lumian.novia.api.config.spec.builder;
 
+import com.mojang.serialization.Codec;
 import org.jetbrains.annotations.Nullable;
-import xyz.lumian.novia.api.config.property.Property;
 import xyz.lumian.novia.api.config.schema.IPropertySchema;
 import xyz.lumian.novia.api.config.spec.PropertySpec;
 import xyz.lumian.novia.api.core.util.JsonPointer;
 
 import java.util.*;
-import java.util.function.Function;
 
 
 
@@ -51,30 +50,73 @@ public class PropertyBuilder<T, Container>
     extends SpecBuilderBase<Container>
 {
     //******************************************************************************************************************
-    private final Function<Container, Property<T>> getter;
+    private final Codec<T>                codec;
+    private final GroupBuilder<Container> parent;
     
     @Nullable
     private IPropertySchema<T> schema = null;
     
+    @Nullable
+    private PropertySpec.Getter<T, Container> getter = null;
+
+    private boolean sync     = false;
+    private boolean required = false;
+    
     //******************************************************************************************************************
-    PropertyBuilder(final Function<Container, Property<T>> getter)
+    PropertyBuilder(final GroupBuilder<Container> parent, final Codec<T> codec)
     {
-        this.getter = getter;
+        this.codec  = codec;
+        this.parent = parent;
     }
 
     //==================================================================================================================
-    public PropertyBuilder<T, Container> withSchema(final @Nullable IPropertySchema<T> schema)
+    /// Attaches a validation schema to a property, or removes it.
+    /// @param schema The [IPropertySchema], or `null` to remove it
+    /// @return `this`
+    public PropertyBuilder<T, Container> setSchema(final @Nullable IPropertySchema<T> schema)
     {
-        Objects.requireNonNull(schema, "schema must not be null");
         this.schema = schema;
-        
         return this;
     }
-
+    
+    /// Determines whether the property should be synced to the client.
+    /// Having this set to `false` is similar to Forge's common config, where the property is available on the server
+    /// and client independently.
+    ///
+    /// If the property is part of a standalone provider and not of a shared provider, this does nothing.
+    ///
+    /// By default, no property is synchronised.
+    ///
+    /// @param shouldBeSynced Whether this property should be synced between client and server
+    /// @return `this`
+    public PropertyBuilder<T, Container> setSynced(final boolean shouldBeSynced)
+    {
+        this.sync = shouldBeSynced;
+        return this;
+    }
+    
+    /// Determines whether the property should be required to be specified in a configuration.
+    /// By default, properties are not required.
+    /// @param isRequired Whether this property should be required
+    /// @return `this`
+    public PropertyBuilder<T, Container> setRequired(final boolean isRequired)
+    {
+        this.required = false;
+        return this;
+    }
+    
+    //==================================================================================================================
+    public GroupBuilder<Container> forGetter(final PropertySpec.Getter<T, Container> getter)
+    {
+        this.getter = getter;
+        return this.parent;
+    }
+    
     //==================================================================================================================
     @Override
     protected PropertySpec<T, Container> build(final JsonPointer pointer)
     {
-        return new PropertySpec<>(pointer, Optional.ofNullable(this.schema), this.getter);
+        Objects.requireNonNull(this.getter);
+        return new PropertySpec<>(pointer, this.getter, Optional.ofNullable(this.schema), this.codec, this.sync);
     }
 }

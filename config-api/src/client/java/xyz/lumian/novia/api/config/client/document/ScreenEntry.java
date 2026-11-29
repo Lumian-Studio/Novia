@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -79,7 +79,7 @@ public record ScreenEntry(
     )
     {
         //**************************************************************************************************************
-        public static final MapCodec<Property> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+        public static MapCodec<Property> CODEC = RecordCodecBuilder.mapCodec(i -> i
             .group(
                 PropertyId.CODEC
                     .fieldOf("property")
@@ -93,7 +93,7 @@ public record ScreenEntry(
                 ComponentStyle.CODEC
                     .optionalFieldOf("style")
                     .forGetter(Property::style))
-            .apply(instance, Property::new));
+            .apply(i, Property::new));
         
         //**************************************************************************************************************
         public Property(final PropertyId id) { this(id, Optional.empty(), Optional.empty(), Optional.empty()); }
@@ -111,50 +111,53 @@ public record ScreenEntry(
     )
     {
         //**************************************************************************************************************
-        public static final MapCodec<Group> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance
+        public static MapCodec<Group> CODEC = RecordCodecBuilder.mapCodec(i -> i
             .group(
                 Codec
                     .withAlternative(
-                        PropertyId.CODEC
-                            .flatXmap(
-                                (id   -> DataResult.success(new Property(id))),
-                                (prop -> (prop.isBasic() ? DataResult.success(prop.id) : DataResult.error(() -> "")))),
-                        Property.MAP_CODEC.codec())
+                        PropertyId.CODEC.flatXmap(
+                            (id   -> DataResult.success(new Property(id))),
+                            (prop -> (prop.isBasic()
+                                ? DataResult.success(prop.id)
+                                : DataResult.error(() -> "")))),
+                        Property.CODEC.codec())
                     .listOf()
                     .fieldOf("properties")
                     .forGetter(Group::properties),
                 ComponentSerialization.CODEC
                     .fieldOf("title")
                     .forGetter(Group::title))
-            .apply(instance, Group::new));
+            .apply(i, Group::new));
     }
     
     //******************************************************************************************************************
-    public static final Codec<ScreenEntry> CODEC = Codec.withAlternative(
-        PropertyId.CODEC
-            .flatXmap(
-                (id -> DataResult.success(new ScreenEntry(Type.PROPERTY, Either.left(new Property(id))))),
-                (e  ->
+    public static Codec<ScreenEntry> CODEC = Codec.withAlternative(
+        PropertyId.CODEC.flatComapMap(
+            (id -> new ScreenEntry(Type.PROPERTY, Either.left(new Property(id)))),
+            (e  ->
+            {
+                if (e.type == Type.PROPERTY)
                 {
-                    if (e.type == Type.PROPERTY)
-                    {
-                        final Property property = e.object.left().orElseThrow();
-                        
-                        if (property.isBasic())
-                        {
-                            return DataResult.success(property.id());
-                        }
-                    }
+                    final Property property = e.object.left().orElseThrow();
                     
-                    return DataResult.error(() -> "");
-                })),
+                    if (property.isBasic())
+                    {
+                        return DataResult.success(property.id());
+                    }
+                }
+                
+                return DataResult.error(() -> "");
+            })),
         Type.CODEC.dispatch(
             ScreenEntry::type,
             (type -> (switch (type)
             {
-                case GROUP -> Group.MAP_CODEC
-                    .xmap((g -> new ScreenEntry(type, Either.right(g))), (e -> e.object.right().orElseThrow()));
-                case PROPERTY -> Property.MAP_CODEC
-                    .xmap((p -> new ScreenEntry(type, Either.left(p))), (e -> e.object.left().orElseThrow()));
+                case GROUP -> Group.CODEC.xmap(
+                    (g -> new ScreenEntry(type, Either.right(g))),
+                    (e -> e.object.right().orElseThrow()));
+                
+                case PROPERTY -> Property.CODEC.xmap(
+                    (p -> new ScreenEntry(type, Either.left(p))),
+                    (e -> e.object.left().orElseThrow()));
             }))));
 }

@@ -1,0 +1,6 @@
+novia.addFeature(project, features.core)
+
+dependencies {
+    implementation libs.tomlj
+    nestedJars     libs.tomlj
+}

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -113,7 +113,11 @@ public class Value
         private Value getDefault() { return this.defaultValue; }
         
         //==============================================================================================================
-        @Override public String getSerializedName() { return (this == VOID ? "null" : name().toLowerCase()); }
+        @Override
+        public String getSerializedName()
+        {
+            return (this == VOID ? "null" : this.name().toLowerCase(Locale.ROOT));
+        }
     }
 
     //******************************************************************************************************************
@@ -323,10 +327,18 @@ public class Value
     /// Constructs a new map value.
     /// @param value The map object
     public Value(final Map<Value, Value> value) { this(new MapVariant(ImmutableMap.copyOf(value))); }
+    
+    /// Constructs a new map value.
+    /// @param value The map object
+    public Value(final ImmutableMap<Value, Value> value) { this(new MapVariant(value)); }
 
     /// Constructs a new list variant.
     /// @param value The list object
     public Value(final Collection<Value> value) { this(new ListVariant(ImmutableList.copyOf(value))); }
+    
+    /// Constructs a new list variant.
+    /// @param value The list object
+    public Value(final ImmutableList<Value> value) { this(new ListVariant(value)); }
     
     /// Constructs a new string variant.
     /// @param value The string
@@ -372,7 +384,7 @@ public class Value
     /// If the object represented by this [Value] object is a map, will return the value as a map object.
     /// @return The underlying map object
     /// @throws ClassCastException If the underlying value object was not a map
-    public Map<Value, Value> getMap() { return castOrThrow(Type.MAP); }
+    public Map<Value, Value> getMap() { return this.castOrThrow(Type.MAP); }
 
     /// If the object represented by this [Value] object is a list, will return the value as a list object.
     /// @return The underlying list object
@@ -413,12 +425,12 @@ public class Value
     @SuppressWarnings("unchecked")
     private <T> T castOrThrow(final Type type)
     {
-        if (!is(type))
+        if (!this.is(type))
         {
-            throw new ClassCastException("Cannot convert " + getType().name() + " to " + type.name());
+            throw new ClassCastException("Cannot convert " + this.getType().name() + " to " + type.name());
         }
 
-        return (T) getValue();
+        return (T) this.getValue();
     }
 
     //==================================================================================================================
@@ -509,7 +521,7 @@ public class Value
     /// @return `true` if this value is empty
     public boolean isEmpty() { return (getType() == Type.VOID); }
 
-    /// Determines whether current held object is of type `type`.
+    /// Determines whether the currently held object is of type `type`.
     /// @param type The [Type] to check
     /// @return `true` if the types match
     public boolean is(final Type type) { return (getType() == type); }
@@ -525,7 +537,7 @@ public class Value
     @Override
     public String toString()
     {
-        return (super.toString() + "{type=" + this.getType() + ",value=" + this.getValue() + '}');
+        return (super.toString() + "{type=" + this.getType() + ",value=" + this.asString() + '}');
     }
 
     /// Returns true if this and `obj` are references to the same object or if the underlying object of both
@@ -535,7 +547,7 @@ public class Value
     ///
     /// @return `true` if obj and the current [Value] instance are equal
     @Override
-    public boolean equals(final Object obj)
+    public boolean equals(final @Nullable Object obj)
     {
         if (obj == this)                   return true;
         if (!(obj instanceof Value other)) return false;

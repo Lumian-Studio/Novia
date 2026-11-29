@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -90,4 +90,25 @@ public abstract class RefUtils
     
     /// {@return a {@link Supplier} that always returns `null`}
     public static <T> Supplier<@Nullable T> nullSupplier() { return (() -> null); }
+    
+    /// This is similar to [com.google.common.base.Suppliers#memoize(com.google.common.base.Supplier)] but does not
+    /// do any thread-safety or serialisation shenanigans.
+    public static <T> Supplier<T> cachedSupplier(final Supplier<T> delegate)
+    {
+        return new Supplier<>()
+        {
+            @Nullable T value;
+            
+            @Override
+            public T get()
+            {
+                if (this.value == null)
+                {
+                    this.value = delegate.get();
+                }
+                
+                return this.value;
+            }
+        };
+    }
 }

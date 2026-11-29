@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -32,9 +32,8 @@
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
- */package xyz.lumian.novia.api.core.util;
-
-import org.jetbrains.annotations.NotNull;
+ */
+package xyz.lumian.novia.api.core.util;
 
 
 
@@ -42,10 +41,10 @@ import org.jetbrains.annotations.NotNull;
 public class PropagatingException extends RuntimeException
 {
     //******************************************************************************************************************
-    public final @NotNull Class<? extends Throwable> capturedClass;
+    public final Class<? extends Throwable> capturedClass;
 
     //******************************************************************************************************************
-    public PropagatingException(@NotNull final Throwable throwable)
+    public PropagatingException(final Throwable throwable)
     {
         super(throwable);
         this.capturedClass = throwable.getClass();

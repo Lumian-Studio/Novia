@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,19 +35,16 @@
  */
 package xyz.lumian.novia.api.config.network.payload;
 
-import com.mojang.datafixers.util.Pair;
-import io.netty.buffer.ByteBuf;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import xyz.lumian.novia.api.config.ConfigApiIds;
-import xyz.lumian.novia.api.core.serialisation.Value;
-import xyz.lumian.novia.api.core.util.JsonPointer;
+import xyz.lumian.novia.api.config.provider.BaseSharedProvider;
+import xyz.lumian.novia.api.config.provider.IConfigProvider;
 
 import java.util.List;
-import java.util.Optional;
 
 
 
@@ -59,13 +56,7 @@ public sealed interface IPlayS2CUpdateConfigPayload
         IPlayS2CUpdateConfigPayload.Bulk
 {
     //******************************************************************************************************************
-    StreamCodec<ByteBuf, Pair<JsonPointer, Optional<Value>>> UPDATE_CODEC = StreamCodec.composite(
-        JsonPointer.STREAM_CODEC,                   Pair::getFirst,
-        ByteBufCodecs.optional(Value.STREAM_CODEC), Pair::getSecond,
-        Pair::new);
-    
-    //******************************************************************************************************************
-    record Single(Identifier id, Pair<JsonPointer, Optional<Value>> update)
+    record Single(Identifier id, BaseSharedProvider.SyncValue update)
         implements IPlayS2CUpdateConfigPayload
     {
         //**************************************************************************************************************
@@ -77,18 +68,18 @@ public sealed interface IPlayS2CUpdateConfigPayload
         {
             ID    = new Type<>(ConfigApiIds.Payload.PLAY_S2C_CONFIG_SINGLE);
             CODEC = StreamCodec.composite(
-                Identifier.STREAM_CODEC,                  Single::id,
-                IPlayS2CUpdateConfigPayload.UPDATE_CODEC, Single::update,
+                Identifier.STREAM_CODEC, Single::id,
+                IConfigProvider.SyncValue.STREAM_CODEC, Single::update,
                 Single::new);
         }
         
         //**************************************************************************************************************
-        @Override public List<Pair<JsonPointer, Optional<Value>>> getUpdates() { return List.of(update); }
+        @Override public List<BaseSharedProvider.SyncValue> getUpdates() { return List.of(this.update); }
         @Override public Identifier getProviderId() { return this.id; }
         @Override public Type<Single> type() { return ID; }
     }
 
-    record Bulk(Identifier id, List<Pair<JsonPointer, Optional<Value>>> updates)
+    record Bulk(Identifier id, List<BaseSharedProvider.SyncValue> updates)
         implements IPlayS2CUpdateConfigPayload
     {
         //**************************************************************************************************************
@@ -101,17 +92,17 @@ public sealed interface IPlayS2CUpdateConfigPayload
             ID    = new Type<>(ConfigApiIds.Payload.PLAY_S2C_CONFIG_BULK);
             CODEC = StreamCodec.composite(
                 Identifier.STREAM_CODEC, Bulk::id,
-                IPlayS2CUpdateConfigPayload.UPDATE_CODEC.apply(ByteBufCodecs.list()), Bulk::updates,
+                IConfigProvider.SyncValue.STREAM_CODEC.apply(ByteBufCodecs.list()), Bulk::updates,
                 Bulk::new);
         }
 
         //**************************************************************************************************************
-        @Override public List<Pair<JsonPointer, Optional<Value>>> getUpdates() { return this.updates; }
+        @Override public List<BaseSharedProvider.SyncValue> getUpdates() { return this.updates; }
         @Override public Identifier getProviderId() { return this.id; }
         @Override public Type<Bulk> type() { return ID; }
     }
     
     //******************************************************************************************************************
-    List<Pair<JsonPointer, Optional<Value>>> getUpdates();
-    Identifier                               getProviderId();
+    List<BaseSharedProvider.SyncValue> getUpdates();
+    Identifier                          getProviderId();
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -895,7 +895,7 @@ public final class GuiFont
     }
     
     @Override
-    public boolean equals(final Object obj)
+    public boolean equals(final @Nullable Object obj)
     {
         if (obj == this)                     return true;
         if (!(obj instanceof GuiFont other)) return false;

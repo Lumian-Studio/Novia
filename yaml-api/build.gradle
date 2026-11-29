@@ -1,5 +1,6 @@
-addFeature(project, features.core)
+novia.addFeature(project, features.core)
 
 dependencies {
-    include(implementation "org.snakeyaml:snakeyaml-engine:2.9")
+    implementation libs.snakeyaml
+    nestedJars     libs.snakeyaml
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -47,34 +47,6 @@ import java.util.Arrays;
 public class ReflectionUtil
 {
     //******************************************************************************************************************
-    /// Tries to get a Class object for the nth generic type of the given class' super class.
-    /// @param clazz The class implementing the parametrised super class
-    /// @param index The index of the generic type in the generic parameter list
-    /// @return A Class object for the nth type parameter or null if there was a problem
-    /// @param <T> The type of the class implementing the parametrised super class
-    /// @param <U> The type parameter of the resulting Class object
-    /// @throws ReflectionException If there was no superclass, or the generic parameter could not be cast to T
-    @SuppressWarnings("unchecked")
-    public static <T, U> @Nullable Class<T> getGenericSuperTypeParameter(final @Nullable Class<U> clazz,
-                                                                         final int                index)
-        throws ReflectionException
-    {
-        if (clazz == null)
-        {
-            return null;
-        }
-
-        try
-        {
-            final ParameterizedType super_type = (ParameterizedType) clazz.getGenericSuperclass();
-            return (Class<T>) super_type.getActualTypeArguments()[index];
-        }
-        catch (TypeNotPresentException | ClassCastException ex)
-        {
-            throw new ReflectionException(ex);
-        }
-    }
-
     /// Tries to instantiate a class from the given arguments.
     /// @param clazz The class to be instantiated
     /// @param args  The constructor arguments to instantiate the class with
@@ -83,14 +55,9 @@ public class ReflectionUtil
     /// @throws ReflectionException If no constructor with the given arguments could be found, the constructor was
     ///                             not accessible, if the class is abstract or an interface or if the constructor
     ///                             threw an exception
-    public static <T> @Nullable T instantiateClass(final @Nullable Class<T> clazz, final Object ...args)
+    public static <T> T instantiateClass(final Class<T> clazz, final Object ...args)
         throws ReflectionException
     {
-        if (clazz == null)
-        {
-            return null;
-        }
-
         try
         {
             return clazz.getConstructor(Arrays

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,6 +36,7 @@
 package xyz.lumian.novia.api.gui.canvas;
 
 import com.google.common.collect.ImmutableList;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -113,7 +114,7 @@ public final class ColourId
     @Override public String toString() { return ("ColourId#" + this.id); }
     
     @Override
-    public boolean equals(final Object obj)
+    public boolean equals(final @Nullable Object obj)
     {
         if (obj == this)                      return true;
         if (!(obj instanceof ColourId other)) return false;

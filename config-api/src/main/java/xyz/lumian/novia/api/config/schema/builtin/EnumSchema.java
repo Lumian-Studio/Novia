@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -40,26 +40,39 @@ import com.mojang.serialization.DataResult;
 import xyz.lumian.novia.api.config.schema.IPropertySchema;
 
 import java.util.*;
+import java.util.function.BiPredicate;
 
 
 
 //**********************************************************************************************************************
-public record EnumSchema<E extends Enum<E>>(ImmutableList<String> allowed)
-    implements IPropertySchema<E>
+public record EnumSchema<T>(
+    ImmutableList<T>  allowed,
+    BiPredicate<T, T> comparator
+) implements IPropertySchema<T>
 {
     //******************************************************************************************************************
-    public EnumSchema(final Collection<E> allowed)
+    public EnumSchema(final BiPredicate<T, T> comparator, final Collection<T> allowed)
     {
-        this(allowed.stream().map(E::name).collect(ImmutableList.toImmutableList()));
+        this(ImmutableList.copyOf(allowed), comparator);
     }
+    
+    @SafeVarargs
+    public EnumSchema(BiPredicate<T, T> comparator, T ...allowed) { this(ImmutableList.copyOf(allowed), comparator); }
+    
+    public EnumSchema(final ImmutableList<T> allowed) { this(allowed, Objects::equals); }
+    
+    public EnumSchema(final Collection<T> allowed) { this(ImmutableList.copyOf(allowed)); }
+    
+    @SafeVarargs
+    public EnumSchema(T ...allowed) { this(ImmutableList.copyOf(allowed)); }
     
     //==================================================================================================================
     @Override
-    public DataResult<E> validateValue(final E value)
+    public DataResult<T> validateValue(final T value)
     {
-        return (this.allowed.stream().anyMatch(value.name()::equalsIgnoreCase)
+        return (this.allowed.stream().anyMatch(val -> this.comparator.test(val, value))
             ? DataResult.success(value)
-            : DataResult.error(() -> "Invalid enum value '%s', must be any of [%s]"
-                .formatted(value.name(), String.join(", ", this.allowed))));
+            : this.compileError(value, (() -> "must be any of ["
+                + String.join(", ", this.allowed.stream().map(Object::toString).toList()) + ']')));
     }
 }

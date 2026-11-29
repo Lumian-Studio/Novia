@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,10 +36,7 @@
 package xyz.lumian.novia.api.config;
 
 import net.fabricmc.api.ModInitializer;
-import net.minecraft.resources.Identifier;
 import xyz.lumian.novia.api.config.network.payload.ConfigApiPayloads;
-import xyz.lumian.novia.api.config.spec.ConfigSpec;
-import xyz.lumian.novia.api.core.util.FragmentId;
 
 
 
@@ -47,21 +44,6 @@ import xyz.lumian.novia.api.core.util.FragmentId;
 public class ConfigApi
     implements ModInitializer
 {
-    //******************************************************************************************************************
-    public static final Identifier SCHEMA_STD        = ConfigApiIds.of("std");
-    public static final FragmentId ID_SCHEMA         = new FragmentId(SCHEMA_STD, "identifier");
-    public static final FragmentId TAG_SCHEMA        = new FragmentId(SCHEMA_STD, "tag");
-    public static final FragmentId TAG_OR_ID_SCHEMA  = new FragmentId(SCHEMA_STD, "tag_or_identifier");
-    public static final FragmentId COLOUR_SCHEMA     = new FragmentId(SCHEMA_STD, "colour");
-    public static final FragmentId HEX_COLOUR_SCHEMA = new FragmentId(SCHEMA_STD, "hex_colour");
-    public static final FragmentId UUID_SCHEMA       = new FragmentId(SCHEMA_STD, "uuid");
-    
-    //==================================================================================================================
-    static
-    {
-        ConfigSpec.SCHEMA_STORE.loadSchemas(ConfigDefine.ID);
-    }
-    
     //******************************************************************************************************************
     @Override public void onInitialize() { ConfigApiPayloads.initialise(); }
 }

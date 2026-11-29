@@ -1,13 +1,6 @@
-addFeature project, features.core
-addFeature project, features.gui
-
-repositories {
-    maven {
-        name = "Terraformers"
-        url = "https://maven.terraformersmc.com/"
-    }
-}
-
 dependencies {
-    implementation platform.modmenu
+    implementation platform.bundles.api.config.implementation
 }
+
+novia.addFeature project, features.core
+novia.addFeature project, features.gui

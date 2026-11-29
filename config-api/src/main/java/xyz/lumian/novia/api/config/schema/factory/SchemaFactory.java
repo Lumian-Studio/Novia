@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,12 +35,9 @@
  */
 package xyz.lumian.novia.api.config.schema.factory;
 
-import com.google.common.collect.ImmutableList;
 import org.intellij.lang.annotations.Language;
 import xyz.lumian.novia.api.config.schema.IPropertySchema;
 import xyz.lumian.novia.api.config.schema.builtin.*;
-import xyz.lumian.novia.api.config.schema.builtin.atomic.*;
-import xyz.lumian.novia.api.core.serialisation.Value;
 
 import java.util.*;
 import java.util.function.Function;
@@ -53,105 +50,59 @@ public class SchemaFactory
 {
     //******************************************************************************************************************
     // STRING SCHEMAS
-    public static IPropertySchema stringSchema() { return StringSchema.INSTANCE; }
-    
-    public static IPropertySchema patternSchema(@Language("RegExp") final String pattern)
+    public static PatternSchema patternSchema(@Language("RegExp") final String pattern)
     {
         return new PatternSchema(Pattern.compile(pattern));
     }
     
-    public static IPropertySchema patternSchema(final Pattern pattern)
-    {
-        return new PatternSchema(pattern);
-    }
+    public static PatternSchema patternSchema(final Pattern pattern) { return new PatternSchema(pattern); }
     
     //==================================================================================================================
     // NUMBER SCHEMAS
-    public static IPropertySchema numberSchema() { return NumberSchema.INSTANCE; }
-    
-    public static IPropertySchema rangeSchema(final double start, final double end)
+    public static <T extends Number & Comparable<T>> RangeSchema<T> rangeSchema(final T start, final T end)
     {
-        return new RangeSchema(start, end);
+        return new RangeSchema<>(start, end);
     }
-    
-    //==================================================================================================================
-    // ATOMIC SCHEMAS
-    public static IPropertySchema booleanSchema() { return BooleanSchema.INSTANCE; }
-    
-    public static IPropertySchema nullSchema() { return NullSchema.INSTANCE; }
     
     //==================================================================================================================
     // LIST SCHEMAS
-    public static IPropertySchema listSchema() { return ListSchema.INSTANCE; }
-    
-    public static IPropertySchema elementSchema(final IPropertySchema subSchema)
+    @SafeVarargs
+    public static <T> TupleSchema<T> tupleSchema(final IPropertySchema<T> ...schemas)
     {
-        return new ElementSchema(subSchema);
+        return new TupleSchema<>(schemas);
     }
     
-    public static IPropertySchema tupleSchema(final IPropertySchema ...schemas)
+    public static <T> TupleSchema<T> tupleSchema(final Collection<IPropertySchema<T>> schemas)
     {
-        return new TupleSchema(Arrays.stream(schemas).collect(ImmutableList.toImmutableList()));
-    }
-    
-    public static IPropertySchema tupleSchema(final Collection<IPropertySchema> schemas)
-    {
-        return new TupleSchema(ImmutableList.copyOf(schemas));
+        return new TupleSchema<>(schemas);
     }
     
     //==================================================================================================================
     // MAP SCHEMAS
-    public static IPropertySchema mapSchema() { return MapSchema.INSTANCE; }
-    
-    public static IPropertySchema interfaceSchema(final Map<String, IPropertySchema> properties)
+    public static <T> PatternMapSchema<T> patternMapSchema(
+        final Map<Pattern, IPropertySchema<T>> patternProperties
+    )
     {
-        return new ObjectSchema(properties);
-    }
-    
-    public static IPropertySchema patternMapSchema(final Map<Pattern, IPropertySchema> patternProperties)
-    {
-        return new PatternMapSchema(patternProperties);
+        return new PatternMapSchema<>(patternProperties);
     }
     
     //==================================================================================================================
     // VARIANT SCHEMAS
-    public static IPropertySchema constantSchema(final Value constant)
+    public static <T> ConstantSchema<T> constantSchema(final T constant) { return new ConstantSchema<>(constant); }
+    
+    @SafeVarargs
+    public static <E extends Enum<E>> EnumSchema<E> enumSchema(final E ...values)
     {
-        return new ConstantSchema(constant);
+        return new EnumSchema<>(List.of(values));
     }
     
-    public static IPropertySchema enumSchema(final Value ...values)
+    public static <E extends Enum<E>> EnumSchema<E> enumSchema(final Collection<E> values)
     {
-        Objects.requireNonNull(values, "values must not be null");
-        return new EnumSchema(Arrays.stream(values).collect(ImmutableList.toImmutableList()));
+        return new EnumSchema<>(values);
     }
     
-    public static IPropertySchema enumSchema(final Collection<Value> values)
+    public static <E extends Enum<E>> EnumSchema<E> enumSchema(final Class<E> enumClass)
     {
-        return enumSchema(values, false);
-    }
-    
-    public static IPropertySchema enumSchema(final Collection<Value> values, final boolean ignoreCase)
-    {
-        return new EnumSchema(ImmutableList.copyOf(values), ignoreCase);
-    }
-    
-    public static <E extends Enum<E>> IPropertySchema enumSchema(final Class<E> enumClass)
-    {
-        return enumSchema(enumClass, false);
-    }
-    
-    public static <E extends Enum<E>> IPropertySchema enumSchema(final Class<E> enumClass, final boolean ignoreCase)
-    {
-        return new EnumSchema(
-            Arrays.stream(enumClass.getEnumConstants())
-                .map(c -> new Value(c.name().toLowerCase()))
-                .collect(ImmutableList.toImmutableList()),
-            ignoreCase);
-    }
-    
-    public static IPropertySchema variantSchema(final Function<VariantBuilder, VariantBuilder> builder)
-    {
-        return builder.apply(new VariantBuilder()).build();
+        return new EnumSchema<>(EnumSet.allOf(enumClass));
     }
 }

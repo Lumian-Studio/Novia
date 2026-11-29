@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,51 +36,90 @@
 package xyz.lumian.novia.api.config.spec;
 
 import com.mojang.datafixers.util.Pair;
-import com.mojang.serialization.*;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
-import xyz.lumian.novia.api.config.ConfigManager;
 import xyz.lumian.novia.api.config.PropertyValidationException;
+import xyz.lumian.novia.api.config.property.Property;
+import xyz.lumian.novia.api.config.property.PropertyAttorney;
 import xyz.lumian.novia.api.config.registry.ConfigRegistryException;
 import xyz.lumian.novia.api.config.property.impl.IPropertyConfigHandler;
-import xyz.lumian.novia.api.core.serialisation.dynops.ConfigSerialisationException;
-import xyz.lumian.novia.api.core.serialisation.dynops.DynamicOpsSerialisers;
-import xyz.lumian.novia.api.core.serialisation.dynops.IDynamicOpsSerialiser;
+import xyz.lumian.novia.api.config.spec.builder.ConfigSpecBuilder;
+import xyz.lumian.novia.api.config.spec.builder.GroupBuilder;
+import xyz.lumian.novia.api.core.serialisation.Value;
+import xyz.lumian.novia.api.core.util.JsonPointer;
 
-import java.io.*;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 
 
 //**********************************************************************************************************************
-/// Describes a specification for a config container class.
+/// Describes a specification for a config container type.
 /// @param flatPropertySpecs A flat map of property specifications mapped to their JSON pointer in the configuration.
 /// @param rootGroupSpec     The root group specification that contains all the properties and groups on the first level.
-/// @param containerClass    The class instance of the container that this specification describes.
 /// @param id                The ID of the specification
-/// @param generator         The container generator function that creates new instances of the given class.
-/// @param <Container>       The config container type
+/// @param generator         The container generator function that creates new instances of the [Container]
+///                          (do not use this directly, see [#create()]).
+/// @param containerClass    The class type of the container
+/// @param <Container>       The container type this property specification is a part of
 public record ConfigSpec<Container>(
     PropertySpecMap<Container> flatPropertySpecs,
     GroupSpec<Container>       rootGroupSpec,
-    Class<Container>           containerClass,
     Identifier                 id,
-    Supplier<Container>        generator
+    Supplier<Container>        generator,
+    Class<Container>           containerClass
 )
 {
     //******************************************************************************************************************
-    public static final SchemaStore SCHEMA_STORE = new SchemaStore(ConfigManager.REGISTRY);
-    
-    //------------------------------------------------------------------------------------------------------------------
     private static final Map<Identifier, ConfigSpec<?>> REGISTRY = new HashMap<>();
     
     //******************************************************************************************************************
+    /// Tries to find a given [ConfigSpec] for the given id.
+    /// @param id The [Identifier] of the specification
+    /// @return An [Optional] containing the [ConfigSpec] for that id, or an empty optional if not found
     public static Optional<ConfigSpec<?>> findSpec(final Identifier id)
     {
         return Optional.ofNullable(ConfigSpec.REGISTRY.get(id));
+    }
+    
+    /// Creates a new [ConfigSpecBuilder].
+    /// @param containerClass The class object of the specification's container type
+    /// @param rootBuilder    The [GroupBuilder] for the root object
+    /// @return The new [ConfigSpecBuilder]
+    public static <Container> ConfigSpecBuilder<Container> builder(final Class<Container> containerClass,
+                                                                   final Consumer<GroupBuilder<Container>> rootBuilder)
+    {
+        return ConfigSpecBuilder.create(containerClass, rootBuilder);
+    }
+    
+    //------------------------------------------------------------------------------------------------------------------
+    @SuppressWarnings("unchecked")
+    private static <T> void copyProperty(final Property<?> copyTo, final Property<T> copyFrom)
+    {
+        try { copyFrom.copyTo((Property<T>) copyTo); }
+        catch (final PropertyValidationException ignore) {}
+    }
+    
+    private static <T, Container> void validateProperty(final PropertySpec.Reference<T, Container> ref)
+        throws PropertyValidationException
+    {
+        ref.getSpec().tryValidate(ref.getValue());
+    }
+    
+    private static <T, Container> void bindProperty(final PropertySpec<T, Container> spec, final Container container,
+                                                    final @Nullable IPropertyConfigHandler handler)
+    {
+        final Property<T> property = spec.get(container);
+        PropertyAttorney.bindSpec(property, spec);
+        
+        if (handler != null)
+        {
+            PropertyAttorney.attachHandler(property, handler);
+        }
     }
     
     //******************************************************************************************************************
@@ -88,7 +127,7 @@ public record ConfigSpec<Container>(
     {
         if (ConfigSpec.REGISTRY.containsKey(id))
         {
-            throw new ConfigRegistryException("config spec with id '%s' is already registered".formatted(id));
+            throw new ConfigRegistryException("config specification with id '%s' is already registered".formatted(id));
         }
         
         final Container test_container = generator.get();
@@ -97,7 +136,7 @@ public record ConfigSpec<Container>(
         {
             for (final var prop_spec : flatPropertySpecs.values())
             {
-                prop_spec.validateForContainer(test_container);
+                ConfigSpec.validateProperty(prop_spec.referTo(test_container));
             }
         }
         catch (final PropertyValidationException ex)
@@ -112,10 +151,24 @@ public record ConfigSpec<Container>(
     }
     
     //==================================================================================================================
-    /// Creates a new serialisation codec for the specified container instance.
-    /// @param container The container instance
-    /// @return The new codec
-    public Codec<Container> createCodec(final Container container)
+    /// Creates a [Codec] that can create and dump [Container] objects.
+    ///
+    /// Note, the [Container] created by this codec will not be spec bound, if you want it to be spec bound use
+    /// [#createBoundCodec()] instead.
+    ///
+    /// @return The new [Container]
+    public Codec<Container> createUnboundCodec() { return this.createCodec_impl(this.generator); }
+    
+    /// Creates a [Codec] that can create and dump [Container] objects.
+    ///
+    /// Note, the [Container] created by this codec WILL be spec bound, which may be unnecessary overhead if you are
+    /// just using it as a temporary container. In these cases use [#createUnboundCodec()] instead.
+    ///
+    /// @return The new [Container]
+    public Codec<Container> createBoundCodec() { return this.createCodec_impl(this::create); }
+    
+    //------------------------------------------------------------------------------------------------------------------
+    private Codec<Container> createCodec_impl(final Supplier<Container> generator)
     {
         return new Codec<>()
         {
@@ -123,102 +176,60 @@ public record ConfigSpec<Container>(
             @Override
             public <T> DataResult<Pair<Container, T>> decode(final DynamicOps<T> ops, final T input)
             {
-                return ConfigSpec.this.rootGroupSpec.decode(container, ops, input).map((t -> Pair.of(container, t)));
+                final Container container = generator.get();
+                return ConfigSpec.this.rootGroupSpec.read(container, ops, input)
+                    .map(t -> Pair.of(container, t));
             }
-
+            
             @Override
-            public <T> DataResult<T> encode(final Container ignored, final DynamicOps<T> ops, final T prefix)
+            public <T> DataResult<T> encode(final Container input, final DynamicOps<T> ops, final T prefix)
             {
-                return ConfigSpec.this.rootGroupSpec.encode(container, ops, prefix);
+                return ConfigSpec.this.rootGroupSpec.write(input, ops);
             }
         };
     }
-
-    /// Creates a new instance of the container class.
-    /// @return The new container instance
-    public Container create() { return this.generator.get(); }
-
-    /// Binds the given container instance's properties to this specification. The given handler will be executed before
-    /// any of the container's properties set their new value, which allows some pre-evaluation logic if needed.
-    /// @param container The container to bind
-    /// @param handler   The change handler to attach to the properties
-    public void bindContainer(final Container container, final @Nullable IPropertyConfigHandler handler)
-    {
-        this.flatPropertySpecs.values().forEach(spec -> spec.bind(container, handler));
-    }
-
+    
     //==================================================================================================================
-    /// Reads the configuration from the specified file and modifies the given container instance based on the readings.
-    /// @param ops       The serialiser instance to use
-    /// @param file      The file to read from
-    /// @param container The container instance to modify
-    /// @throws ConfigSerialisationException If there was a problem reading or decoding the configuration file
-    public <T> void read(final DynamicOps<T> ops, final Path file, final Container container)
-        throws ConfigSerialisationException
+    public Optional<PropertySpec<?, Container>> findProperty(final JsonPointer pointer)
     {
-        try
-        {
-            final Optional<IDynamicOpsSerialiser<T>> serialiser = DynamicOpsSerialisers.get(ops);
-
-            if (serialiser.isEmpty())
-            {
-                throw new ConfigSerialisationException(
-                    "problem decoding container %s, didn't know how to decode with %s"
-                        .formatted(this.containerClass.getName(), ops.getClass().getName()));
-            }
-
-            final T                     input  = serialiser.orElseThrow().deserialise(Files.newInputStream(file));
-            final DataResult<Container> result = this.createCodec(container).parse(ops, input);
-            
-            if (result.isError())
-            {
-                final DataResult.Error<Container> error = result.error().orElseThrow();
-                throw new ConfigSerialisationException("problem decoding container: " + error.message());
-            }
-        }
-        catch (final IOException ex)
-        {
-            throw new ConfigSerialisationException(String.format(
-                "problem reading container %s from file '%s'",
-                this.containerClass.getName(), file), ex);
-        }
+        return Optional.ofNullable(this.flatPropertySpecs.get(pointer));
     }
-
-    /// Reads the given container instance and writes the configuration to the specified file.<p>
-    /// @param ops       The serialiser instance to use
-    /// @param file      The file to read from
-    /// @param container The container instance to modify
-    /// @throws ConfigSerialisationException If there was a problem writing or encoding the configuration file
-    public <T> void write(final DynamicOps<T> ops, final Path file, final Container container)
-        throws ConfigSerialisationException
+    
+    //==================================================================================================================
+    /// Creates a new instance of the container class and binds its properties to this specification.
+    ///
+    /// This should ALWAYS be used instead of [#generator()] directly, as there is some additional logic that needs to
+    /// be processed.
+    ///
+    /// @return The new (bound) container instance
+    public Container create() { return this.create(null); }
+    
+    /// Creates a new instance of the container class and binds its properties to this specification. This will
+    /// also directly attach a config handler to each property.
+    ///
+    /// This should ALWAYS be used instead of [#generator()] directly, as there is some additional logic that needs to
+    /// be processed.
+    ///
+    /// @param handler The change handler to attach to the new container
+    /// @return The new (bound) container instance
+    public Container create(final @Nullable IPropertyConfigHandler handler)
     {
-        try
-        {
-            final DataResult<T> node = this.createCodec(container).encodeStart(ops, container);
-            
-            if (node.isError())
-            {
-                final DataResult.Error<T> error = node.error().orElseThrow();
-                throw new ConfigSerialisationException("problem encoding container %s, %s"
-                    .formatted(this.containerClass.getName(), error.message()));
-            }
-
-            final Optional<IDynamicOpsSerialiser<T>> serialiser = DynamicOpsSerialisers.get(ops);
-
-            if (serialiser .isEmpty())
-            {
-                throw new ConfigSerialisationException(
-                    "problem encoding container %s, didn't know how to encode with %s"
-                        .formatted(this.containerClass.getName(), ops.getClass().getName()));
-            }
-
-            serialiser.orElseThrow().serialise(node.getOrThrow(), Files.newOutputStream(file));
-        }
-        catch (final IOException ex)
-        {
-            throw new ConfigSerialisationException(
-                "problem writing container %s to file '%s'".formatted(this.containerClass.getName(), file),
-                ex);
-        }
+        final Container container = this.generator.get();
+        this.flatPropertySpecs.values().forEach(spec -> ConfigSpec.bindProperty(spec, container, handler));
+        return container;
+    }
+    
+    /// Creates a new [Container] instance and clones `copyFrom` into the new instance.
+    ///
+    /// This is not a cheap operation, as to truly copy a property's value it will need to decode its internal [Value]
+    /// object (and worse if it has to encode it first), which are inherently resource heavy operations.
+    ///
+    /// @param copyFrom The [Container] instance to copy from
+    /// @return The new cloned [Container] instance
+    public Container copy(final Container copyFrom)
+    {
+        final Container cloned = this.create();
+        this.flatPropertySpecs.values().forEach(spec -> ConfigSpec.copyProperty(spec.get(cloned), spec.get(copyFrom)));
+        return cloned;
     }
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,11 +35,9 @@
  */
 package xyz.lumian.novia.api.config;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.resources.Identifier;
-import xyz.lumian.novia.api.config.registry.ProviderOverride;
+import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.config.registry.ConfigRegistry;
-import xyz.lumian.novia.api.core.util.JsonPointer;
 
 import java.util.*;
 
@@ -49,13 +47,10 @@ import java.util.*;
 public interface IConfigHandler
 {
     //******************************************************************************************************************
-    /** Called when the registry gets frozen. (on ConfigManager initialisation) */
-    void onRegistryFrozen(final ConfigRegistry registry);
+    // Called when the registry gets frozen. (on ConfigManager initialisation)
+    void onRegistryFrozen(ConfigRegistry registry);
 
     //==================================================================================================================
-    /** Called whenever any configuration dynamically changed a property. */
-    void sendUpdates(final Identifier id, final List<Pair<JsonPointer, Optional<?>>> updates);
-    
-    //==================================================================================================================
-    Optional<ProviderOverride> getRegistryOverride(final Identifier providerId);
+    /// Called whenever any configuration dynamically changed a property.
+    void sendUpdates(Identifier id, List<IConfigProvider.SyncValue> updates);
 }

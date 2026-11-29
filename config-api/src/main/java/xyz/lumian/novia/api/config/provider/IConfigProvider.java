@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,16 +35,16 @@
  */
 package xyz.lumian.novia.api.config.provider;
 
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.JsonOps;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
-import xyz.lumian.novia.api.config.ConfigManager;
+import org.jetbrains.annotations.ApiStatus;
 import xyz.lumian.novia.api.config.property.Property;
 import xyz.lumian.novia.api.config.spec.ConfigSpec;
-import xyz.lumian.novia.api.core.Novia;
-import xyz.lumian.novia.api.core.serialisation.dynops.ConfigSerialisationException;
+import xyz.lumian.novia.api.core.serialisation.Value;
+import xyz.lumian.novia.api.core.util.JsonPointer;
 
-import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -52,42 +52,21 @@ import java.util.stream.Collectors;
 
 //**********************************************************************************************************************
 /// The base for all config providers.
-public sealed interface IConfigProvider<Container>
-    permits
-        StandaloneProvider,
-        BaseNetworkProvider
+public interface IConfigProvider<Container>
 {
     //******************************************************************************************************************
-    /// Provides a builder interface that provider sub-implementations can inherit from to build a provider.
-    abstract class Builder<Self, Container, Provider extends IConfigProvider<Container>>
+    record SyncValue(
+        JsonPointer     pointer,
+        Optional<Value> value,
+        boolean         synchronised
+    )
     {
         //**************************************************************************************************************
-        protected final ConfigSpec<Container> spec;
-        
-        protected DynamicOps<?> ops = JsonOps.INSTANCE;
-        
-        //**************************************************************************************************************
-        protected Builder(final ConfigSpec<Container> spec)
-        {
-            Objects.requireNonNull(spec, "spec must not be null");
-            this.spec = spec;
-        }
-        
-        //==============================================================================================================
-        /// Sets the serialisation back-end for this provider, by that means, the configuration language to be used.
-        /// By default, this will use [JsonOps#INSTANCE].
-        /// @param dynOps The dynamic ops instance
-        @SuppressWarnings("unchecked")
-        public Self setBackend(final DynamicOps<?> dynOps)
-        {
-            this.ops = Objects.requireNonNull(dynOps, "dynamic ops must not be null");
-            return (Self) this;
-        }
-        
-        //==============================================================================================================
-        /// Builds the provider
-        /// @param id The [Identifier] of the provider
-        public abstract Provider build(final Identifier id);
+        public static final StreamCodec<FriendlyByteBuf, SyncValue> STREAM_CODEC = StreamCodec.composite(
+            JsonPointer.STREAM_CODEC,                   SyncValue::pointer,
+            ByteBufCodecs.optional(Value.STREAM_CODEC), SyncValue::value,
+            StreamCodec.unit(true),                     SyncValue::synchronised,
+            SyncValue::new);
     }
     
     //******************************************************************************************************************
@@ -115,64 +94,38 @@ public sealed interface IConfigProvider<Container>
     /// {@return the [Identifier] of this provider}
     Identifier getId();
     
-    /// {@return the [DynamicOps] instance used to serialise this provider}
-    DynamicOps<?> getOps();
-    
-    //==================================================================================================================
-    /// Tries saving the managed container of this provider to disk and returns `true` on success, or `false` if this
-    /// operation was unsuccessful and logs the reason to console.
-    /// @param file The file to save to
-    /// @return `true` if the operation was successful, otherwise `false`
-    default boolean save(final Path file)
-    {
-        try
-        {
-            this.getSpec().write(this.getOps(), file, this.getManagedContainer());
-            Novia.LOGGER.info("Successfully saved configuration file '{}' for provider '{}', ", file, this.getId());
-            
-            return true;
-        }
-        catch (final ConfigSerialisationException ex)
-        {
-            Novia.LOGGER.error("Could not save config for provider '{}', ", this.getId(), ex);
-        }
-        
-        return false;
-    }
-    
-    /// Tries saving the managed container of this provider to disk and returns `true` on success, or `false` if this
-    /// operation was unsuccessful and logs the reason to console.
-    /// @return `true` if the operation was successful, otherwise `false`
-    default boolean save() { return this.save(ConfigManager.getInstance().getFileForProvider(this)); }
-    
-    /// Tries loading the managed container of this provider from disk and returns `true` on success, or `false` if this
-    /// operation was unsuccessful and logs the reason to console.
-    /// @param file The file to load from
-    /// @return `true` if the operation was successful, otherwise `false`
-    default boolean load(final Path file)
-    {
-        try
-        {
-            this.getSpec().read(this.getOps(), file, this.getManagedContainer());
-            Novia.LOGGER.info("Successfully loaded configuration file '{}' for provider '{}', ", file, this.getId());
-            
-            return true;
-        }
-        catch (final ConfigSerialisationException ex)
-        {
-            Novia.LOGGER.error("Could not read configuration file '{}' for provider '{}', ", file, this.getId(), ex);
-        }
-        
-        return false;
-    }
-    
-    /// Tries loading the managed container of this provider from disk and returns `true` on success, or `false` if this
-    /// operation was unsuccessful and logs the reason to console.
-    /// @return `true` if the operation was successful, otherwise `false`
-    default boolean load() { return this.load(ConfigManager.getInstance().getFileForProvider(this)); }
-    
     //==================================================================================================================
     /// Determines whether the provider has the capability to be synced between server and client.
     /// @return `true` if the provider is (possibly) synced
     boolean isSynced();
+    
+    /// Determines whether this config provider is an optional provider.
+    ///
+    /// A non-optional provider determines that a network provider needs to be available on the client and the server.
+    /// If this is not the case, the client shall be unable to join.
+    ///
+    /// This only has an effect if [#isSynced()] returns `true`.
+    /// @return `true` if this provider is optional
+    boolean isOptional();
+    
+    /// Determines whether the current provider is in a state, that it is connected to a remote server. This will only
+    /// return `true` if this is called on a physical client that is connected to a remote server. If the current world
+    /// uses an integrated server (is in single player mode), this will return `false`.
+    ///
+    /// This only has an effect if [#isSynced()] returns `true`.
+    /// @return `true` if this provider is synchronised remotely
+    boolean isRemote();
+    
+    //==================================================================================================================
+    /// Receives update from the server and integrates them on the client container, this method is called on the
+    /// render thread and may modify client properties.
+    /// @param updates  The list of updates to integrate
+    /// @param isRemote Marks the provider either remote or non-remote (see [#isRemote()])
+    @ApiStatus.OverrideOnly
+    void receiveUpdates(List<SyncValue> updates, boolean isRemote);
+    
+    /// Reads from the deserialised container and integrates the contents into this provider's container.
+    /// @param container The container to read the properties from
+    @ApiStatus.OverrideOnly
+    void readFrom(Container container);
 }

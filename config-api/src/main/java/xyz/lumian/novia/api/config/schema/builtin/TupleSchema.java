@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,80 +36,42 @@
 package xyz.lumian.novia.api.config.schema.builtin;
 
 import com.google.common.collect.ImmutableList;
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import xyz.lumian.novia.api.config.schema.IPropertySchema;
-import xyz.lumian.novia.api.core.serialisation.Value;
 
 import java.util.*;
 
 
 
 //**********************************************************************************************************************
-public record TupleSchema(ImmutableList<IPropertySchema> schemas)
-    implements IPropertySchema
+public record TupleSchema<T>(ImmutableList<IPropertySchema<T>> schemas)
+    implements IPropertySchema<List<T>>
 {
     //******************************************************************************************************************
-    public static final TupleSchema DEFAULT = new TupleSchema(ImmutableList.of());
+    public TupleSchema(final Collection<IPropertySchema<T>> schemas) { this(ImmutableList.copyOf(schemas)); }
     
-    //******************************************************************************************************************
-    public TupleSchema
-    {
-        Objects.requireNonNull(schemas, "schemas must not be null");
-        
-        for (int i = 0; i < schemas.size(); i++)
-        {
-            Objects.requireNonNull(schemas.get(i), "tuple sub-schema " + (i + 1) + " must not be null");
-        }
-    }
-    
-    public TupleSchema(final List<IPropertySchema> schemas) { this(ImmutableList.copyOf(schemas)); }
-    
-    //==================================================================================================================
-    @Override public Value.Type getType()    { return Value.Type.LIST; }
-    @Override public String     getTrigger() { return "prefixItems"; }
-    
-    @Override
-    public MapCodec<TupleSchema> createMapCodec(final Codec<IPropertySchema> parent)
-    {
-        return RecordCodecBuilder
-            .mapCodec(instance -> instance
-                .group(
-                    Value.Type.CODEC
-                        .optionalFieldOf("type")
-                        .validate(SchemaCodecHelper.createTypedValidator(Value.Type.LIST, "prefixItems"))
-                        .forGetter(schema -> Optional.empty()),
-                    parent
-                        .listOf()
-                        .fieldOf("prefixItems")
-                        .forGetter(TupleSchema::schemas))
-                .apply(instance, ((type, sub_schemas) -> new TupleSchema(ImmutableList.copyOf(sub_schemas)))));
-    }
+    @SafeVarargs
+    public TupleSchema(final IPropertySchema<T> ...schemas) { this(ImmutableList.copyOf(schemas)); }
     
     //==================================================================================================================
     @Override
-    public DataResult<Value> validateValue(final Value value)
+    public DataResult<List<T>> validateValue(final List<T> value)
     {
-        final List<Value> values = value.getList();
-        
-        if (this.schemas.size() != values.size())
+        if (this.schemas.size() != value.size())
         {
-            return DataResult.error(() ->
-                "Insufficient tuple elements, expected " + this.schemas.size() + " but got " + values.size());
+            return this.compileError(value, (() -> "insufficient tuple elements, expected %s but got %s"
+                .formatted(this.schemas.size(), value.size())));
         }
         
         for (int i = 0; i < this.schemas.size(); i++)
         {
-            final DataResult<Value> result = this.schemas.get(i).validateValue(values.get(i));
+            final DataResult<?> result = this.schemas.get(i).validateValue(value.get(i));
             
             if (result.isError())
             {
                 final int pos = (i + 1);
-                return DataResult.error(() -> String.format(
-                    "Tuple element %d does not match schema: %s",
-                    pos, result.error().orElseThrow().message()));
+                return this.compileError(value, (() -> "tuple element at index %s did not match schema"
+                    .formatted(pos)));
             }
         }
         

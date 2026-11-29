@@ -1,0 +1,27 @@
+plugins {
+    alias platform.plugins.conventions
+}
+
+final loader = project.loader_name
+
+subprojects { p ->
+    apply plugin: platform.plugins.conventions.get().pluginId
+
+    if (p.name.startsWith("novia-platform-api"))
+    {
+        return
+    }
+
+    dependencies {
+        final platform_id =  "novia-platform-api-${loader}"
+        api                  project(":${platform_id}")
+        annotationProcessor  project(":${platform_id}")
+    }
+}
+
+dependencies {
+    features.bundles.features.get().name.each { module ->
+        api project(":${module}-${loader}")
+        nestedJars project(":${module}-${loader}")
+    }
+}

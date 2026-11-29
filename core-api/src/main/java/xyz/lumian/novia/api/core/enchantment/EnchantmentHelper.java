@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -37,10 +37,10 @@ package xyz.lumian.novia.api.core.enchantment;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -55,16 +55,14 @@ public abstract class EnchantmentHelper
     /// @param key   The enchantment [ResourceKey]
     /// @param stack The item stack to search
     /// @return The enchantment entry together with the level, or `null` if not found
-    @Nullable
-    public static Object2IntMap.Entry<Holder<Enchantment>> forKey(final ResourceKey<Enchantment> key,
-                                                                  final ItemStack                stack)
+    public static Optional<Object2IntMap.Entry<Holder<Enchantment>>> forKey(final ResourceKey<Enchantment> key,
+                                                                            final ItemStack                stack)
     {
-        return stack.getEnchantments()
-            .entrySet()
-            .stream()
-            .filter(e -> e.getKey().is(key))
-            .findFirst()
-            .orElse(null);
+        
+        return Optional.ofNullable(stack.get(DataComponents.ENCHANTMENTS))
+            .flatMap(enchants -> enchants.entrySet().stream()
+                .filter(e -> e.getKey().is(key))
+                .findFirst());
     }
     
     /// Gets the current level of an enchantment on an item stack.
@@ -73,7 +71,7 @@ public abstract class EnchantmentHelper
     /// @return An [Optional] with the enchantment level, or an empty optional if not found
     public static Optional<Integer> getLevel(final ResourceKey<Enchantment> key, final ItemStack stack)
     {
-        return Optional.ofNullable(EnchantmentHelper.forKey(key, stack))
+        return EnchantmentHelper.forKey(key, stack)
             .map(Object2IntMap.Entry::getIntValue);
     }
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,6 +36,7 @@
 package xyz.lumian.novia.api.gui.canvas.brush.gradient;
 
 import net.minecraft.util.ARGB;
+import org.jspecify.annotations.Nullable;
 import xyz.lumian.novia.api.core.util.Colour;
 import xyz.lumian.novia.api.gui.canvas.brush.VertexPalette;
 import xyz.lumian.novia.api.gui.geometry.Rectangle;
@@ -249,7 +250,7 @@ public class Gradient
     }
     
     @Override
-    public boolean equals(final Object obj)
+    public boolean equals(final @Nullable Object obj)
     {
         if (this == obj)                      return true;
         if (!(obj instanceof Gradient other)) return false;

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -41,6 +41,7 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Streams;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -68,15 +69,12 @@ sealed interface IVariant<T>
         IVariant.VoidVariant
 {
     //******************************************************************************************************************
-    record MapVariant(Map<Value, Value> value)
+    record MapVariant(ImmutableMap<Value, Value> value)
         implements IVariant<Map<Value, Value>>
     {
         //**************************************************************************************************************
         public static final StreamCodec<ByteBuf, MapVariant> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.map(
-                HashMap::new, Value.STREAM_CODEC,
-                Value.STREAM_CODEC),
-            MapVariant::value,
+            ByteBufCodecs.map(HashMap::new, Value.STREAM_CODEC, Value.STREAM_CODEC), MapVariant::value,
             (m -> new MapVariant(ImmutableMap.copyOf(m))));
         public static final Codec<MapVariant>                CODEC        = Codec
             .unboundedMap(Value.CODEC, Value.CODEC)
@@ -110,7 +108,7 @@ sealed interface IVariant<T>
         }
     }
 
-    record ListVariant(List<Value> value)
+    record ListVariant(ImmutableList<Value> value)
         implements IVariant<List<Value>>
     {
         //**************************************************************************************************************
@@ -130,7 +128,8 @@ sealed interface IVariant<T>
         @Override public boolean     asBoolean() { return !this.value.isEmpty(); }
         @Override public Number      asNumber()  { return this.value.size(); }
 
-        @Override public String asString()
+        @Override
+        public String asString()
         {
             return this.value.stream()
                 .map(val -> (val.isString() ? IVariant.getQuoted(val.asString()) : val.asString()))
@@ -140,7 +139,7 @@ sealed interface IVariant<T>
         @Override
         public Map<Value, Value> asMap()
         {
-            return Streams.mapWithIndex(this.value.stream(), (v, i) -> Pair.of(i, v))
+            return Streams.mapWithIndex(this.value.stream(), ((v, i) -> Pair.of(i, v)))
                 .collect(Collectors.toMap((p -> new Value(p.getFirst())), Pair::getSecond));
         }
     }
@@ -162,8 +161,8 @@ sealed interface IVariant<T>
         //==============================================================================================================
         @Override public String            asString()  { return this.value; }
         @Override public boolean           asBoolean() { return this.value.equalsIgnoreCase("true"); }
-        @Override public List<Value>       asList()    { return createSingletonList(new Value(this.value)); }
-        @Override public Map<Value, Value> asMap()     { return createSingletonMap(new Value(this.value)); }
+        @Override public List<Value>       asList()    { return IVariant.createSingletonList(new Value(this.value)); }
+        @Override public Map<Value, Value> asMap()     { return IVariant.createSingletonMap(new Value(this.value)); }
 
         @Override
         public Number asNumber()
@@ -218,12 +217,12 @@ sealed interface IVariant<T>
         @Override public Number            asNumber()  { return this.value; }
         @Override public String            asString()  { return this.value.toString(); }
         @Override public boolean           asBoolean() { return (Math.abs(this.value.doubleValue()) > EPS); }
-        @Override public List<Value>       asList()    { return createSingletonList(new Value(this.value)); }
-        @Override public Map<Value, Value> asMap()     { return createSingletonMap(new Value(this.value)); }
+        @Override public List<Value>       asList()    { return IVariant.createSingletonList(new Value(this.value)); }
+        @Override public Map<Value, Value> asMap()     { return IVariant.createSingletonMap(new Value(this.value)); }
 
         //==============================================================================================================
         @Override
-        public boolean equals(final Object obj)
+        public boolean equals(final @Nullable Object obj)
         {
             if (obj == this)                                   return true;
             if (!(obj instanceof NumberVariant(Number other))) return false;
@@ -234,7 +233,7 @@ sealed interface IVariant<T>
                 final BigDecimal bd2 = new BigDecimal(other.toString());
                 return (bd1.compareTo(bd2) == 0);
             }
-
+            
             return (this.value.longValue() == other.longValue());
         }
     }
@@ -257,8 +256,8 @@ sealed interface IVariant<T>
         @Override public boolean           asBoolean() { return this.value; }
         @Override public Number            asNumber()  { return (this.value ? 1 : 0); }
         @Override public String            asString()  { return String.valueOf(this.value); }
-        @Override public List<Value>       asList()    { return createSingletonList(new Value(this.value)); }
-        @Override public Map<Value, Value> asMap()     { return createSingletonMap(new Value(this.value)); }
+        @Override public List<Value>       asList()    { return IVariant.createSingletonList(new Value(this.value)); }
+        @Override public Map<Value, Value> asMap()     { return IVariant.createSingletonMap(new Value(this.value)); }
     }
 
     final class VoidVariant
@@ -267,7 +266,7 @@ sealed interface IVariant<T>
         //**************************************************************************************************************
         public static final VoidVariant                       INSTANCE     = new VoidVariant();
         public static final StreamCodec<ByteBuf, VoidVariant> STREAM_CODEC = StreamCodec.unit(INSTANCE);
-        public static final Codec<VoidVariant>                CODEC        = NoviaCodecs.unit(INSTANCE);
+        public static final Codec<VoidVariant>                CODEC        = MapCodec.unitCodec(INSTANCE);
         
         //**************************************************************************************************************
         private VoidVariant() {}

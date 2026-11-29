@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,17 +35,15 @@
  */
 package xyz.lumian.novia.api.config;
 
-import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.DataResult;
 import net.minecraft.resources.Identifier;
 import org.apache.commons.io.IOUtils;
 import org.jetbrains.annotations.Nullable;
-import xyz.lumian.novia.api.config.registry.ProviderOverride;
+import xyz.lumian.novia.api.config.provider.BaseSharedProvider;
 import xyz.lumian.novia.api.config.registry.ConfigRegistry;
-import xyz.lumian.novia.api.config.provider.IConfigProvider;
+import xyz.lumian.novia.api.config.registry.loader.SinkContext;
 import xyz.lumian.novia.api.core.Novia;
-import xyz.lumian.novia.api.core.serialisation.dynops.ConfigSerialisationException;
-import xyz.lumian.novia.api.core.serialisation.dynops.DynamicOpsSerialisers;
-import xyz.lumian.novia.api.core.util.JsonPointer;
+import xyz.lumian.novia.api.core.serialisation.dynops.CodecSerialisationException;
 
 import java.io.IOException;
 import java.net.URL;
@@ -59,19 +57,11 @@ import java.util.*;
 public final class ConfigManager
 {
     //******************************************************************************************************************
-    public static final ConfigRegistry REGISTRY;
+    public static final ConfigRegistry REGISTRY = new ConfigRegistry();
 
     //------------------------------------------------------------------------------------------------------------------
-    private static final String DEFAULTS_FILE_NAME = ".config.";
-    
     @Nullable
     private static ConfigManager INSTANCE = null;
-    
-    //==================================================================================================================
-    static
-    {
-        REGISTRY = new ConfigRegistry(ConfigApiIds.Registry.CONFIG_OVERRIDE);
-    }
     
     //******************************************************************************************************************
     public static ConfigManager getInstance()
@@ -85,9 +75,14 @@ public final class ConfigManager
     }
     
     //******************************************************************************************************************
-    private final Path            configDir;
-    private final IConfigHandler  handler;
-    private final Set<Identifier> success = new HashSet<>();
+    private final Path           configDir;
+    private final IConfigHandler handler;
+    
+    @Nullable
+    private Set<Path> success = new HashSet<>();
+    
+    @Nullable
+    private Set<Path> failed = new HashSet<>();
     
     //******************************************************************************************************************
     public ConfigManager(final Path configDir, final IConfigHandler handler)
@@ -102,136 +97,108 @@ public final class ConfigManager
         this.configDir = configDir;
         this.handler   = handler;
         
-        ConfigManager.REGISTRY.freeze().parallelStream()
-            .forEach(p -> this.initialiseProvider(p.getKey(), p.getValue()));
+        ConfigManager.REGISTRY.freeze();
+        ConfigManager.REGISTRY.streamSinks().forEach(this::initialiseProviders);
         
-        Novia.LOGGER.info("Successfully loaded {} configurations: {}", this.success.size(), this.success);
-        this.success.clear();
-        
-        System.gc();
+        Novia.LOGGER.info("Loaded {} configurations and failed {}", this.success.size(), this.failed.size());
+        Novia.LOGGER.debug("Loaded: {}", this.success);
+        Novia.LOGGER.debug("Failed: {}", this.failed);
+        this.success = null;
+        this.failed  = null;
         
         this.handler.onRegistryFrozen(ConfigManager.REGISTRY);
     }
     
     //==================================================================================================================
-    /**
-     * Gets the configurations base dir.
-     * @return The config directory path
-     */
+    /// Gets Minecraft's configuration directory.
+    /// @return The config directory path
     public Path getConfigDir() { return this.configDir; }
     
-    /**
-     * Gets the file path for the given config ID.
-     * @param id The ID of the configuration
-     * @return The file path
-     */
-    public Path getFileForId(final Identifier id)
+    /// Gets the file path for the given config ID.
+    /// @param id The ID of the configuration
+    /// @return An optional containing the file path, or empty if no provider has been found for the given id
+    public Optional<Path> getFileForId(final Identifier id)
     {
-        final IConfigProvider<?> provider = ConfigManager.REGISTRY.get(id);
-        return this.getFileForId(id, provider);
-    }
-    
-    public Path getFileForProvider(final IConfigProvider<?> provider)
-    {
-        return this.getFileForId(provider.getId(), provider);
-    }
-    
-    //------------------------------------------------------------------------------------------------------------------
-    private Path getFileForId(final Identifier id, final @Nullable IConfigProvider<?> provider)
-    {
-        return this.configDir.resolve(id.getNamespace()).resolve(id.getPath() + '.' + this.getFileExtension(provider));
-    }
-    
-    private String getFileExtension(final @Nullable IConfigProvider<?> provider)
-    {
-        return Optional.ofNullable(provider)
-            .flatMap(prov -> DynamicOpsSerialisers.get(prov.getOps())
-                .map(ser -> ser.getFileExtensions()[0]))
-            .orElse("txt");
+        return ConfigManager.REGISTRY.findSinkForProvider(id)
+            .map(ctx -> ctx.createAbsolutePath(this.configDir));
     }
     
     //==================================================================================================================
-    public Optional<ProviderOverride> getProviderOverride(final Identifier providerId)
+    private <T> void initialiseProviders(final SinkContext<T> context)
     {
-        return this.handler.getRegistryOverride(providerId);
-    }
-    
-    //==================================================================================================================
-    private <Container> void initialiseProvider(final Identifier id, final IConfigProvider<Container> provider)
-    {
-        final Path file = this.getFileForId(id, provider);
+        final String rel_file = context.createRelativePath();
+        final Path   file     = this.configDir.resolve(rel_file);
         
         if (!Files.exists(file))
         {
-            final String template = (
-                id.toLanguageKey().replace('/', '.')
-                + ConfigManager.DEFAULTS_FILE_NAME
-                + this.getFileExtension(provider)
-            );
+            final String template = ("config_templates/" + rel_file);
+            boolean copied = false;
             
             try
             {
+                final URL url = this.getClass().getClassLoader().getResource(template);
                 Files.createDirectories(file.getParent());
                 
-                final URL template_url = this.getClass().getClassLoader().getResource(template);
-                
-                if (template_url != null)
+                if (url != null)
                 {
-                    IOUtils.copy(template_url, file.toFile());
-                    
-                    try
-                    {
-                        provider.getSpec().read(provider.getOps(), file, provider.getManagedContainer());
-                        this.success.add(id);
-                    }
-                    catch (final ConfigSerialisationException ex)
-                    {
-                        Novia.LOGGER.error("Error loading the saved template", ex);
-                    }
-                    
-                    return;
+                    IOUtils.copy(url, file.toFile());
+                    copied = true;
                 }
-                
-                Novia.LOGGER.debug(
-                    "Could not find configuration template '{}' for '{}', generating default configuration file",
-                    template, id);
+                else
+                {
+                    Novia.LOGGER.debug("Could not find configuration template '{}', generating default", template);
+                }
             }
             catch (final IOException ex)
             {
-                Novia.LOGGER.error(
-                    "Could not copy configuration template '{}' for '{}'",
-                    template, id, ex);
+                Novia.LOGGER.error("Could not copy configuration template '{}'", template, ex);
             }
             
-            try
+            if (!copied)
             {
-                provider.getSpec().write(provider.getOps(), file, provider.getManagedContainer());
+                try (final var out = Files.newOutputStream(file))
+                {
+                    final T output = context.saveAll();
+                    context.getSerialiser().serialise(output, out);
+                    Objects.requireNonNull(this.success).add(file);
+                }
+                catch (final IOException | CodecSerialisationException ex)
+                {
+                    Novia.LOGGER.error("Could not save default configuration '{}'", rel_file, ex);
+                    Objects.requireNonNull(this.failed).add(file);
+                }
+                
+                return;
             }
-            catch (final ConfigSerialisationException ex)
-            {
-                Novia.LOGGER.error("Error saving default configuration '{}'", id, ex);
-            }
-            
-            return;
         }
         
-        try
+        try (final var in = Files.newInputStream(file))
         {
-            provider.getSpec().read(provider.getOps(), file, provider.getManagedContainer());
-            this.success.add(id);
+            final DataResult<T> input = context.getSerialiser().deserialise(in);
+            
+            if (input.isError())
+            {
+                Novia.LOGGER.error("Could not load configuration '{}', because {}",
+                    rel_file, input.error().orElseThrow().message());
+                return;
+            }
+            
+            context.loadAll(input.getOrThrow());
+            Objects.requireNonNull(this.success).add(file);
         }
-        catch (final ConfigSerialisationException ex)
+        catch (final IOException | CodecSerialisationException ex)
         {
-            Novia.LOGGER.error("Error loading configuration '{}' from configuration file '{}'", id, file, ex);
+            Novia.LOGGER.error("Could not load configuration '{}'", rel_file, ex);
+            Objects.requireNonNull(this.failed).add(file);
         }
     }
     
     //==================================================================================================================
-    void sendUpdates(final Identifier id, final List<Pair<JsonPointer, Optional<?>>> updates)
+    void sendUpdates(final Identifier id, final List<BaseSharedProvider.SyncValue> updates)
     {
         if (!Novia.getInstance().isServerThread())
         {
-            Novia.LOGGER.debug("Tried updating server provider '{}' on logical client", id);
+            Novia.LOGGER.debug("Tried updating shared provider '{}' on logical client", id);
             return;
         }
         

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,7 +36,6 @@
 package xyz.lumian.novia.api.core.data.lang;
 
 import com.google.gson.JsonObject;
-import net.fabricmc.fabric.api.datagen.v1.FabricDataGenerator;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
@@ -54,15 +53,6 @@ import java.util.concurrent.CompletableFuture;
 public class NoviaLanguageProvider
     implements DataProvider
 {
-    //******************************************************************************************************************
-    public static FabricDataGenerator.Pack.RegistryDependentFactory<NoviaLanguageProvider> simple(
-        final String         modId,
-        final LanguageMap<?> languageMap
-    )
-    {
-        return ((output, registry) -> new NoviaLanguageProvider(output, modId, languageMap, registry));
-    }
-    
     //******************************************************************************************************************
     protected final PackOutput dataOutput;
     

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -55,10 +55,9 @@ public record TabDefinition(
 )
 {
     //******************************************************************************************************************
-    public static final Codec<TabDefinition> CODEC = RecordCodecBuilder.create(instance -> instance
+    public static Codec<TabDefinition> CODEC = RecordCodecBuilder.create(i -> i
         .group(
-            ScreenEntry.CODEC
-                .listOf()
+            ScreenEntry.CODEC.listOf()
                 .fieldOf("entries")
                 .forGetter(TabDefinition::entry),
             ComponentSerialization.CODEC
@@ -70,5 +69,5 @@ public record TabDefinition(
             ComponentSerialization.CODEC
                 .optionalFieldOf("description")
                 .forGetter(TabDefinition::description))
-        .apply(instance, TabDefinition::new));
+        .apply(i, TabDefinition::new));
 }

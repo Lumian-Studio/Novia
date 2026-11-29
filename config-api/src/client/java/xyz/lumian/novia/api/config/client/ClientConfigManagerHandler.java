@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -55,22 +55,17 @@ import net.minecraft.server.network.*;
 import net.minecraft.server.players.NameAndId;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
-import xyz.lumian.novia.api.config.ConfigManager;
-import xyz.lumian.novia.api.config.PropertyValidationException;
 import xyz.lumian.novia.api.config.client.network.ConfigSyncException;
 import xyz.lumian.novia.api.config.client.network.RemotePhase;
-import xyz.lumian.novia.api.config.registry.ProviderOverride;
 import xyz.lumian.novia.api.config.network.payload.ConfigC2SConfigAcknowledgePayload;
 import xyz.lumian.novia.api.config.network.payload.ConfigS2CConfigSyncPayload;
 import xyz.lumian.novia.api.config.network.payload.IPlayS2CUpdateConfigPayload;
 import xyz.lumian.novia.api.config.network.payload.PlayS2CConfigSyncPayload;
-import xyz.lumian.novia.api.config.provider.BaseNetworkProvider;
+import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.config.registry.SnapshotCache;
-import xyz.lumian.novia.api.config.provider.ProviderClientUpdater;
 import xyz.lumian.novia.api.config.server.ServerConfigManagerHandler;
 import xyz.lumian.novia.api.config.spec.PropertySpec;
 import xyz.lumian.novia.api.core.Novia;
-import xyz.lumian.novia.api.core.serialisation.Value;
 import xyz.lumian.novia.api.core.util.JsonPointer;
 
 import java.util.*;
@@ -145,7 +140,7 @@ public class ClientConfigManagerHandler
     //==================================================================================================================
     // This will only be called in single-player, as a remote connection to a server won't update local providers.
     @Override
-    public void sendUpdates(final Identifier configId, final List<Pair<JsonPointer, Optional<Value>>> updates)
+    public void sendUpdates(final Identifier configId, final List<IConfigProvider.SyncValue> updates)
     {
         if (updates.isEmpty())
         {
@@ -161,8 +156,12 @@ public class ClientConfigManagerHandler
             return;
         }
         
-        this.updateRollingCache(configId, updates);
-        client.execute(() -> ProviderClientUpdater.forceUpdateClient(this.providers.get(configId), updates, false));
+        final List<IConfigProvider.SyncValue> sync_properties = updates.stream()
+            .filter(IConfigProvider.SyncValue::synchronised)
+            .toList();
+        
+        this.updateRollingCache(configId, sync_properties);
+        client.execute(() -> this.providers.get(configId).receiveUpdates(updates, false));
         
         if (server.getPlayerCount() < 2)
         {
@@ -172,14 +171,7 @@ public class ClientConfigManagerHandler
         final List<ServerPlayer> players = PlayerLookup.all(server).stream()
             .filter(player -> !server.isSingleplayerOwner(player.nameAndId()))
             .toList();
-        this.sendPacket(configId, players, updates);
-    }
-    
-    @Override
-    public Optional<ProviderOverride> getRegistryOverride(final Identifier providerId)
-    {
-        return Optional.ofNullable(Minecraft.getInstance().level)
-            .flatMap(level -> ConfigManager.REGISTRY.getOverride(level, providerId));
+        this.sendPacket(configId, players, sync_properties);
     }
     
     //==================================================================================================================
@@ -226,14 +218,14 @@ public class ClientConfigManagerHandler
     
     private void processPlaySyncPacketImpl(final IPlayS2CUpdateConfigPayload payload)
     {
-        final BaseNetworkProvider<?> provider = this.providers.get(payload.getProviderId());
+        final IConfigProvider<?> provider = this.providers.get(payload.getProviderId());
         
         if (provider == null)
         {
             return;
         }
         
-        ProviderClientUpdater.forceUpdateClient(provider, payload.getUpdates(), true);
+        provider.receiveUpdates(payload.getUpdates(), true);
     }
     
     //==================================================================================================================
@@ -325,39 +317,39 @@ public class ClientConfigManagerHandler
         final SnapshotCache   cache      = SnapshotCache.STREAM_CODEC.decode(config_buf);
         this.resetBuffers();
         
-        final Map<Identifier, List<Pair<JsonPointer, Optional<Value>>>> client_updates = this.transformCache(cache);
+        final Map<Identifier, List<IConfigProvider.SyncValue>> client_updates = this.transformCache(cache);
         
         //noinspection resource
         context.client()
             .submit(() -> client_updates.forEach((id, updates) ->
             {
-                final BaseNetworkProvider<?> provider = this.providers.get(id);
+                final IConfigProvider<?> provider = this.providers.get(id);
                 
                 if (provider != null)
                 {
-                    ProviderClientUpdater.forceUpdateClient(provider, updates, true);
+                    provider.receiveUpdates(updates, true);
                 }
             }))
             .whenComplete((result, throwable) -> context.client().execute(() ->
             {
-                final Object2ObjectMap<Identifier, List<Pair<JsonPointer, Optional<Value>>>> updates
+                final Object2ObjectMap<Identifier, List<IConfigProvider.SyncValue>> updates
                     = new Object2ObjectOpenHashMap<>();
                 IPlayS2CUpdateConfigPayload next;
                 
                 while ((next = this.pending.poll()) != null)
                 {
-                    final List<Pair<JsonPointer, Optional<Value>>> list = updates
+                    final List<IConfigProvider.SyncValue> list = updates
                         .computeIfAbsent(next.getProviderId(), (k -> new ArrayList<>()));
                     list.addAll(next.getUpdates());
                 }
                 
                 updates.forEach((id, list) ->
                 {
-                    final BaseNetworkProvider<?> provider = this.providers.get(id);
+                    final IConfigProvider<?> provider = this.providers.get(id);
         
                     if (provider != null)
                     {
-                        ProviderClientUpdater.forceUpdateClient(provider, list, true);
+                        provider.receiveUpdates(list, true);
                     }
                 });
                 
@@ -398,12 +390,12 @@ public class ClientConfigManagerHandler
     private void processConfigSync(final Map<Identifier, Pair<Boolean, List<SnapshotCache.Snapshot>>> origin)
         throws ConfigSyncException
     {
-        final Map<Identifier, BaseNetworkProvider<?>> temp_providers = new HashMap<>(this.providers);
+        final Map<Identifier, IConfigProvider<?>> temp_providers = new HashMap<>(this.providers);
    
         for (final var entry : origin.entrySet())
         {
-            final BaseNetworkProvider<?> provider = temp_providers.remove(entry.getKey());
-            final boolean                optional = entry.getValue().getFirst();
+            final IConfigProvider<?> provider = temp_providers.remove(entry.getKey());
+            final boolean            optional = entry.getValue().getFirst();
             
             if (provider == null)
             {
@@ -424,14 +416,14 @@ public class ClientConfigManagerHandler
                     entry.getKey()));
             }
             
-            final List<Pair<JsonPointer, Optional<Value>>> updates        = new ArrayList<>();
-            final Map<JsonPointer, PropertySpec<?>>        property_specs = new HashMap<>(provider
+            final List<IConfigProvider.SyncValue>      updates        = new ArrayList<>();
+            final Map<JsonPointer, PropertySpec<?, ?>> property_specs = new HashMap<>(provider
                 .getSpec()
                 .flatPropertySpecs());
             
             for (final var snapshot : entry.getValue().getSecond())
             {
-                final PropertySpec<?> property_spec = property_specs.remove(snapshot.pointer());
+                final PropertySpec<?, ?> property_spec = property_specs.remove(snapshot.pointer());
                 
                 if (property_spec == null)
                 {
@@ -439,7 +431,7 @@ public class ClientConfigManagerHandler
                         .formatted(entry.getKey()));
                 }
                 
-                updates.add(Pair.of(snapshot.pointer(), Optional.of(snapshot.value())));
+                updates.add(new IConfigProvider.SyncValue(snapshot.pointer(), Optional.of(snapshot.value()), true));
             }
             
             if (!property_specs.isEmpty())
@@ -448,15 +440,7 @@ public class ClientConfigManagerHandler
                     .formatted(entry.getKey()));
             }
             
-            try
-            {
-                ProviderClientUpdater.updateClient(provider, updates, true);
-            }
-            catch (final PropertyValidationException ex)
-            {
-                throw new ConfigSyncException("mismatching config provider '%s', specification out of sync"
-                    .formatted(entry.getKey()), ex);
-            }
+            provider.receiveUpdates(updates, true);
         }
         
         for (final var entry : temp_providers.entrySet())
@@ -475,23 +459,19 @@ public class ClientConfigManagerHandler
     // to the client container, as this is the one that is always up-to-date
     private void resetProviders(final Minecraft client)
     {
-        final Map<Identifier, BaseNetworkProvider<?>> filtered = this.providers.entrySet().stream()
+        final Map<Identifier, IConfigProvider<?>> filtered = this.providers.entrySet().stream()
             .filter(e -> e.getValue().isRemote())
             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         
-        final Map<Identifier, List<Pair<JsonPointer, Optional<Value>>>> temp_cache = filtered.entrySet().stream()
+        final Map<Identifier, List<IConfigProvider.SyncValue>> temp_cache = filtered.entrySet().stream()
             .collect(ImmutableMap.toImmutableMap(
                 Map.Entry::getKey,
                 (e -> e.getValue().getManagedProperties().stream()
-                    .map(prop -> Pair.of(
-                        Objects.requireNonNull(prop.getSpec()).pointer(),
-                        Optional.of(prop.getValue())))
+                    .map(prop -> new IConfigProvider.SyncValue(prop.getSpec().pointer(), prop.getCached(), true))
                     .collect(Collectors.toList()))));
         
-        client.execute(() -> filtered.forEach((id, provider) -> ProviderClientUpdater.forceUpdateClient(
-            provider,
-            Objects.requireNonNull(temp_cache.remove(id)),
-            false)));
+        client.execute(() -> filtered.forEach((id, provider) -> provider
+            .receiveUpdates(Objects.requireNonNull(temp_cache.remove(id)), false)));
         
         this.phase = null;
     }
@@ -511,14 +491,15 @@ public class ClientConfigManagerHandler
     }
     
     //==================================================================================================================
-    private Map<Identifier, List<Pair<JsonPointer, Optional<Value>>>> transformCache(final SnapshotCache cache)
+    private Map<Identifier, List<IConfigProvider.SyncValue>> transformCache(final SnapshotCache cache)
     {
         return cache.namespaces().entrySet().stream()
             .flatMap(ns_e -> ns_e.getValue().stream()
                 .map(prov_e -> Pair.of(
                     Identifier.fromNamespaceAndPath(ns_e.getKey(), prov_e.path()),
                     prov_e.snapshots().stream()
-                        .map(prop_e -> Pair.of(prop_e.pointer(), Optional.of(prop_e.value())))
+                        .map(prop_e -> new IConfigProvider.SyncValue(prop_e.pointer(), Optional.of(prop_e.value()),
+                                                                     true))
                         .toList())))
             .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond));
     }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,6 +36,7 @@
 package xyz.lumian.novia.api.gui.geometry;
 
 import net.minecraft.client.gui.navigation.ScreenRectangle;
+import org.jetbrains.annotations.Nullable;
 import org.jspecify.annotations.NullUnmarked;
 
 import java.util.*;
@@ -329,7 +330,7 @@ public class Point
     @Override public String toString() { return "Point{x=%d, y=%d}".formatted(this.x, this.y); }
     
     @Override
-    public boolean equals(final Object obj)
+    public boolean equals(final @Nullable Object obj)
     {
         if (obj == this)                   return true;
         if (!(obj instanceof Point other)) return false;

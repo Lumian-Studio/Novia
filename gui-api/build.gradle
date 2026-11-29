@@ -1,5 +1,2 @@
-addFeature(project, features.core)
-
-loom {
-    accessWidenerPath = file("src/client/resources/novia-gui-api.accesswidener")
-}
+novia.addFeature(project, features.core)
+novia.accessor(project, 'novia-gui-api')

@@ -67,10 +67,9 @@ public record SnapshotCache(Map<String, List<SnapshotGroup>> namespaces)
             Snapshot::new);
 
         //**************************************************************************************************************
-        @SuppressWarnings("unchecked")
-        static <Container> Snapshot from(final Object container, final PropertySpec<Container> spec)
+        static <Container> Snapshot from(final Container container, final PropertySpec<?, Container> spec)
         {
-            return new Snapshot(spec.pointer(), spec.get((Container) container).getValue());
+            return new Snapshot(spec.pointer(), spec.get(container).getCached().orElseThrow());
         }
 
         //==============================================================================================================
@@ -86,12 +85,12 @@ public record SnapshotCache(Map<String, List<SnapshotGroup>> namespaces)
             SnapshotGroup::new);
 
         //**************************************************************************************************************
-        static <T extends IConfigProvider<?>> SnapshotGroup from(final Identifier id, final T provider)
+        static <Container> SnapshotGroup from(final Identifier id, final IConfigProvider<Container> provider)
         {
             return new SnapshotGroup(
                 id.getPath(),
-                provider.getSpec().flatPropertySpecs().values()
-                    .stream()
+                provider.getSpec().flatPropertySpecs().values().stream()
+                    .filter(PropertySpec::synchronised)
                     .map(spec -> Snapshot.from(provider.getManagedContainer(), spec))
                     .toList());
         }
@@ -99,8 +98,7 @@ public record SnapshotCache(Map<String, List<SnapshotGroup>> namespaces)
         //==============================================================================================================
         public @Nullable Snapshot findSnapshot(final JsonPointer pointer)
         {
-            return this.snapshots
-                .stream()
+            return this.snapshots.stream()
                 .filter(snap -> snap.pointer.equals(pointer))
                 .findFirst()
                 .orElse(null);
@@ -129,22 +127,18 @@ public record SnapshotCache(Map<String, List<SnapshotGroup>> namespaces)
         SnapshotCache::new);
 
     //******************************************************************************************************************
-    public static <T extends IConfigProvider<?>> SnapshotCache from(final Map<Identifier, T> registry)
+    public static SnapshotCache from(final Map<Identifier, ? extends IConfigProvider<?>> registry)
     {
         final Map<String, List<SnapshotGroup>> result  = new LinkedHashMap<>();
-        final Set<Map.Entry<Identifier, T>>    entries = registry.entrySet();
+        final var                              entries = registry.entrySet();
         
         registry.keySet().stream()
             .map(Identifier::getNamespace)
             .distinct()
-            .forEach(namespace ->
-                result.put(
-                    namespace,
-                    entries
-                        .stream()
-                        .filter(e -> e.getKey().getNamespace().equals(namespace))
-                        .map(e -> SnapshotGroup.from(e.getKey(), e.getValue()))
-                        .collect(ImmutableList.toImmutableList())));
+            .forEach(namespace -> result.put(namespace, entries.stream()
+                .filter(e -> e.getKey().getNamespace().equals(namespace))
+                .map(e -> SnapshotGroup.from(e.getKey(), e.getValue()))
+                .collect(ImmutableList.toImmutableList())));
         
         return new SnapshotCache(ImmutableMap.copyOf(result));
     }

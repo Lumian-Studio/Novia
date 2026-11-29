@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -112,11 +112,12 @@ public record PointerReference(PointerReference.Method method, String pointer)
     }
     
     //******************************************************************************************************************
-    public <Container> Stream<PropertySpec<Container>> stream(final ConfigSpec<Container> spec)
+    public <Container> Stream<PropertySpec<?, Container>> stream(final ConfigSpec<Container> spec)
     {
         if (this.method == Method.POINTER)
         {
-            final PropertySpec<Container> prop_spec = spec.flatPropertySpecs().get(JsonPointer.compile(this.pointer));
+            final PropertySpec<?, Container> prop_spec = spec.flatPropertySpecs()
+                .get(JsonPointer.compile(this.pointer));
             return (prop_spec != null ? Stream.of(prop_spec) : Stream.empty());
         }
         
@@ -125,7 +126,7 @@ public record PointerReference(PointerReference.Method method, String pointer)
             .map(Map.Entry::getValue);
     }
     
-    public <Container> List<PropertySpec<Container>> resolve(final ConfigSpec<Container> spec)
+    public <Container> List<PropertySpec<?, Container>> resolve(final ConfigSpec<Container> spec)
     {
         return this.stream(spec).collect(Collectors.toList());
     }

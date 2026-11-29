@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,13 +35,14 @@
  */
 package xyz.lumian.novia.api.core;
 
-import net.fabricmc.api.DedicatedServerModInitializer;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
 
 import org.jspecify.annotations.Nullable;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
+import xyz.lumian.novia.api.platform.Environment;
+import xyz.lumian.novia.api.platform.IPlatform;
+import xyz.lumian.novia.api.platform.mod.IModEntrypoint;
+import xyz.lumian.novia.api.platform.mod.InitContext;
 
 import java.nio.file.Path;
 
@@ -49,27 +50,14 @@ import java.nio.file.Path;
 
 //**********************************************************************************************************************
 /// The server-only side handler version of the [Novia] class.
-/// This class should rarely be touched, as the main side-agnostic handler is the [Novia] class
-/// (unless for server only functions that are not available in a side agnostic context).
 public final class NoviaServerHandler
     extends BaseEnvironmentHandler
-    implements DedicatedServerModInitializer
+    implements IModEntrypoint
 {
     //******************************************************************************************************************
     @Nullable
     private static NoviaServerHandler INSTANCE = null;
-
-    //******************************************************************************************************************
-    public static NoviaServerHandler getInstance()
-    {
-        if (NoviaServerHandler.INSTANCE == null)
-        {
-            throw new InternalModException("Novia's server handler has not yet been initialised");
-        }
-        
-        return INSTANCE;
-    }
-
+    
     //******************************************************************************************************************
     private final Path serverDataFolder;
 
@@ -83,25 +71,26 @@ public final class NoviaServerHandler
         {
             throw new UnsupportedOperationException("server handler already initialised");
         }
-
+        
         NoviaServerHandler.INSTANCE = this;
-        this.serverDataFolder       = FabricLoader.getInstance().getConfigDir().resolve("novia");
+        this.serverDataFolder       = IPlatform.INSTANCE.getConfigDir().resolve("novia");
     }
 
     //==================================================================================================================
+    @Override public void initialise(final InitContext setup) {}
+    
+    //==================================================================================================================
     @Override public @Nullable MinecraftServer getServer()       { return this.server; }
     @Override public           Path            getDataFolder()   { return this.serverDataFolder; }
-    @Override public           EnvType         getPhysicalSide() { return EnvType.SERVER; }
+    @Override public           Environment     getPhysicalSide() { return Environment.SERVER; }
     
     //==================================================================================================================
     @Override public void initServer    (final @Nullable MinecraftServer server) { this.server = server; }
     @Override public void shutdownServer(final @Nullable MinecraftServer server) { this.server = null; }
-
-    //==================================================================================================================
-    @Override public void onInitializeServer() {}
-
+    
     //==================================================================================================================
     @Override public boolean isRenderThread() { return false; }
+    @Override public boolean isInGame() { return true; }
 
     //==================================================================================================================
     @Override

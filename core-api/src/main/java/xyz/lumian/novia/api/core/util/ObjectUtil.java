@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -44,9 +44,22 @@ public final class ObjectUtil
 {
     //******************************************************************************************************************
     @SuppressWarnings("unchecked")
-    public static <T> void castAccept(final Object object, final Consumer<T> consumer)
+    public static <T> void castAcceptUnchecked(final Object object, final Consumer<T> consumer)
     {
         consumer.accept((T) object);
+    }
+    
+    public static <T> void castAccept(final Object object, final Consumer<T> consumer, final Class<T> targetClass)
+    {
+        final Class<?> obj_class = object.getClass();
+        
+        if (!targetClass.isAssignableFrom(obj_class))
+        {
+            throw new ClassCastException("cannot supply consumer with argument of type " + targetClass
+                                         + " with object of type " + obj_class);
+        }
+        
+        ObjectUtil.castAcceptUnchecked(object, consumer);
     }
     
     //******************************************************************************************************************

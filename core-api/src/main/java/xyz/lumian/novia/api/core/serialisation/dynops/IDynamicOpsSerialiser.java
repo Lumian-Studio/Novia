@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -39,6 +39,7 @@ import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.io.*;
 
@@ -52,13 +53,40 @@ public interface IDynamicOpsSerialiser<T>
     //******************************************************************************************************************
     /// Determines all valid file extensions that this serialiser accepts.
     /// The file extensions should be ordered by conventional occurrence
-    /// (e.g. "yaml" first as it is more conventional than "yml").
+    /// (e.g. "yaml" first as it is more conventional than "yml", see [#getPreferredExtension()]).
+    /// overwritten.
     /// @return An array of all valid file extensions
     String[] getFileExtensions();
     
     /// Gets the associated [DynamicOps] instance for this data format.
     /// @return The associated [DynamicOps] instance
     DynamicOps<T> getOps();
+    
+    /// Gets the preferred file extension for files that is picked in an implicit context.
+    /// By default, this is the first extension returned by [#getFileExtensions()], if this is not correct this method
+    /// should be overridden.
+    /// @return The preferred file extension
+    default String getPreferredExtension() { return this.getFileExtensions()[0]; }
+    
+    //==================================================================================================================
+    /// Can be overridden to get a new serialiser of this one, which might behave differently depending on the given
+    /// [DynamicOps].
+    ///
+    /// The default implementation will always return the same [IDynamicOpsSerialiser] unless the given `ops`
+    /// instance differs from the native serialiser's one.
+    @ApiStatus.OverrideOnly
+    default IDynamicOpsSerialiser<T> inject(final DynamicOps<T> ops)
+    {
+        if (ops == this.getOps())
+        {
+            return this;
+        }
+        
+        return new DynamicOpsSerialisers.DelegateSerialiser<>(this)
+        {
+            @Override public DynamicOps<T> getOps() { return ops; }
+        };
+    }
     
     //==================================================================================================================
     /// {@return whether this data format is in a human-readable representation}
@@ -68,57 +96,57 @@ public interface IDynamicOpsSerialiser<T>
     /// Takes the given input stream and converts it into the serialiser's preferred representation.
     /// @param stream The [InputStream] to read from
     /// @return The data
-    T deserialise(InputStream stream) throws IOException, ConfigSerialisationException;
+    DataResult<T> deserialise(InputStream stream) throws IOException;
     
     /// Takes the given de-serialised object and writes it to the given output stream.
-    /// @param input  The data
+    /// @param output The data to write
     /// @param stream The [OutputStream] to write to
-    void serialise(T input, OutputStream stream) throws IOException;
+    void serialise(T output, OutputStream stream) throws IOException;
     
     /// Takes the given input string and converts it into the serialiser's preferred representation.
     /// @param input The string to parse
     /// @return The serialiser's abstract data representation object
-    T deserialiseString(String input) throws ConfigSerialisationException;
+    DataResult<T> deserialiseString(String input);
     
     /// Takes the given de-serialised object and returns it as a serialised string.
-    /// @param input  The data
+    /// @param output The data to write
     /// @return The string representing the serialised input
-    String serialiseString(T input);
+    String serialiseString(T output);
     
     //==================================================================================================================
     /// Decodes the given stream with the given codec and returns a result.
     /// @param stream The [InputStream] to read from
     /// @param codec  The [Codec] the data supposedly is serialised in
-    /// @return The [DataResult] of the decoding operation
-    default <R> DataResult<R> decode(final InputStream stream, final Codec<R> codec)
+    /// @return The intermediate [DataResult] of the decoding operation in the serialiser's object representation paired
+    ///         with the result object of the operation
+    default <R> DataResult<Pair<R, T>> decode(final InputStream stream, final Codec<R> codec)
         throws IOException
     {
-        try
-        {
-            final T input = this.deserialise(stream);
-            return codec.parse(this.getOps(), input);
-        }
-        catch (final ConfigSerialisationException ex)
-        {
-            return DataResult.error(ex::getMessage);
-        }
+        return this.deserialise(stream)
+            .flatMap(input -> codec.parse(this.getOps(), input).map(result -> Pair.of(result, input)));
+    }
+    
+    default <R> DataResult<R> parse(final InputStream stream, final Codec<R> codec)
+        throws IOException
+    {
+        return this.decode(stream, codec).map(Pair::getFirst);
     }
     
     /// Decodes the given string with the given codec and returns a result.
-    /// @param string The string to parse
+    /// @param input The string to parse
     /// @param codec  The [Codec] the data supposedly is serialised in
-    /// @return The [DataResult] of the decoding operation
-    default <R> DataResult<R> decodeString(final String string, final Codec<R> codec)
+    /// @return The intermediate [DataResult] of the encoding operation in the serialiser's object representation paired
+    ///         with the result object of the operation
+    default <R> DataResult<Pair<R, T>> decodeString(final String input, final Codec<R> codec)
     {
-        try
-        {
-            final T input = this.deserialiseString(string);
-            return codec.parse(this.getOps(), input);
-        }
-        catch (final ConfigSerialisationException ex)
-        {
-            return DataResult.error(ex::getMessage);
-        }
+        return this.deserialiseString(input)
+            .flatMap(input_t -> codec.parse(this.getOps(), input_t)
+                 .map(result -> Pair.of(result, input_t)));
+    }
+    
+    default <R> DataResult<R> parseString(final String input, final Codec<R> codec)
+    {
+        return this.decodeString(input, codec).map(Pair::getFirst);
     }
     
     /// Encodes the given input object with the given codec and writes it to the stream.
@@ -144,8 +172,8 @@ public interface IDynamicOpsSerialiser<T>
     /// @param codec The [Codec] to encode the object with
     /// @return The intermediate [DataResult] of the encoding operation in the serialiser's object representation paired
     ///         with the result string of the operation
-    default <R> DataResult<Pair<T, String>> encodeString(final R input, final Codec<R> codec)
+    default <R> DataResult<Pair<String, T>> encodeString(final R input, final Codec<R> codec)
     {
-        return codec.encodeStart(this.getOps(), input).map(s -> Pair.of(s, this.serialiseString(s)));
+        return codec.encodeStart(this.getOps(), input).map(input_t -> Pair.of(this.serialiseString(input_t), input_t));
     }
 }

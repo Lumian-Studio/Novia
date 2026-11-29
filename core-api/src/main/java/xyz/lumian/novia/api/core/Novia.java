@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,22 +35,25 @@
  */
 package xyz.lumian.novia.api.core;
 
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.api.DedicatedServerModInitializer;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
 import net.minecraft.server.MinecraftServer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.intellij.lang.annotations.Language;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
+import xyz.lumian.novia.api.core.util.ReflectionException;
+import xyz.lumian.novia.api.core.util.ReflectionUtil;
+import xyz.lumian.novia.api.platform.Environment;
+import xyz.lumian.novia.api.platform.IPlatform;
+import xyz.lumian.novia.api.platform.event.index.ServerEvent;
+import xyz.lumian.novia.api.platform.mod.*;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 
 
@@ -58,18 +61,19 @@ import java.util.*;
 /// The main entrypoint to the Novia library.
 /// This class is mainly used to access side-agnostic utility functions, such as directories or threads that differ
 /// between the physical client and server.
+@Entrypoint
 public final class Novia
     extends BaseEnvironmentHandler
-    implements ModInitializer
+    implements IMutualEntrypoint
 {
     //******************************************************************************************************************
     @ApiStatus.Internal
-    public static final Logger LOGGER = LogManager.getLogger("novia-api");
+    public static final Logger LOGGER = LogManager.getLogger(CoreDefine.ID);
     
     //------------------------------------------------------------------------------------------------------------------
     @Nullable
     private static Novia INSTANCE = null;
-
+    
     //******************************************************************************************************************
     /// Gets the instance of the Novia class once it has been initialised.
     /// Make sure NOT to touch this before the mod's core initialisation.
@@ -80,12 +84,73 @@ public final class Novia
         {
             throw new InternalModException("Novia's environment handler has not yet been initialised");
         }
-
+        
         return Novia.INSTANCE;
     }
-
+    
+    //==================================================================================================================
+    public static <T> T getIfEnv(final Supplier<T> ifClient, final Supplier<T> ifServer)
+    {
+        return (IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT ? ifClient.get() : ifServer.get());
+    }
+    
+    public static <T> T getIfEnv(final T ifClient, final T ifServer)
+    {
+        return (IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT ? ifClient : ifServer);
+    }
+    
+    public static <T> Optional<T> getIfClient(final Supplier<T> supplier)
+    {
+        return Optional.ofNullable(IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT ? supplier.get() : null);
+    }
+    
+    public static <T> Optional<T> getIfClient(final T value)
+    {
+        return Optional.ofNullable(IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT ? value : null);
+    }
+    
+    public static <T> Optional<T> getIfServer(final T value)
+    {
+        return Optional.ofNullable(IPlatform.INSTANCE.getEnvironment() == Environment.SERVER ? value : null);
+    }
+    
+    public static <T> void acceptIfEnv(final T value, final Consumer<T> ifClient, final Consumer<T> ifServer)
+    {
+        (IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT ? ifClient : ifServer).accept(value);
+    }
+    
+    public static <T> void acceptIfClient(final T value, final Consumer<T> consumer)
+    {
+        if (IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT)
+        {
+            consumer.accept(value);
+        }
+    }
+    
+    public static <T> void acceptIfServer(final T value, final Consumer<T> consumer)
+    {
+        if (IPlatform.INSTANCE.getEnvironment() == Environment.SERVER)
+        {
+            consumer.accept(value);
+        }
+    }
+    
+    public static <T, U> U mapIfEnv(final T value, final Function<T, U> ifClient, final Function<T, U> ifServer)
+    {
+        return (IPlatform.INSTANCE.getEnvironment() == Environment.CLIENT
+            ? ifClient.apply(value)
+            : ifServer.apply(value));
+    }
+    
+    public static void runIfDev(final Runnable runnable)
+    {
+        if (IPlatform.INSTANCE.isInDev())
+        {
+            runnable.run();
+        }
+    }
+    
     //******************************************************************************************************************
-    private final Path                   dirMods;
     private final BaseEnvironmentHandler handler;
     
     //******************************************************************************************************************
@@ -97,51 +162,51 @@ public final class Novia
             throw new UnsupportedOperationException("Novia's mutual handler had already been initialised");
         }
         
-        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT)
-        {
-            this.handler = this.getHandler(ClientModInitializer.class);
-        }
-        else
-        {
-            this.handler = this.getHandler(DedicatedServerModInitializer.class);
-        }
-
+        this.handler = this.getHandler(Novia.getIfEnv(
+            "xyz.lumian.novia.api.core.client.NoviaClientHandler",
+            "xyz.lumian.novia.api.core.NoviaServerHandler"
+        ));
+        
         Novia.INSTANCE = this;
-        this.dirMods   = FabricLoader.getInstance().getGameDir().resolve("mods");
     }
     
     //------------------------------------------------------------------------------------------------------------------
-    private <T> BaseEnvironmentHandler getHandler(final Class<T> initializerClass)
+    private BaseEnvironmentHandler getHandler(@Language("jvm-class-name") final String handlerClass)
     {
-        final String                       environment_name = FabricLoader.getInstance().getEnvironmentType().toString()
-                                                                          .toLowerCase();
-        final List<EntrypointContainer<T>> initializers     = FabricLoader.getInstance().getEntrypointContainers(
-            environment_name,
-            initializerClass);
-        
-        return (BaseEnvironmentHandler) initializers.stream()
-            .filter(init -> init.getProvider().getMetadata().getId().equals(CoreDefine.ID))
-            .findFirst()
-            .orElseThrow()
-            .getEntrypoint();
+        try
+        {
+            final Class<? extends BaseEnvironmentHandler> clazz = Class
+                .forName(handlerClass)
+                .asSubclass(BaseEnvironmentHandler.class);
+            
+            if (!IModEntrypoint.class.isAssignableFrom(clazz))
+            {
+                throw new ClassCastException("forgot to make " + handlerClass + " initialisable, hmm?");
+            }
+            
+            return ReflectionUtil.instantiateClass(clazz);
+        }
+        catch (final ReflectionException | ClassNotFoundException ex)
+        {
+            throw new RuntimeException(ex);
+        }
     }
     
     //==================================================================================================================
     @Override
-    public void onInitialize()
+    public void initialise(final InitContext setup)
     {
-        ServerLifecycleEvents.SERVER_STARTING.register(this::initServer);
-        ServerLifecycleEvents.SERVER_STOPPING.register(this::shutdownServer);
         CoreApiBootstrap.init();
+        ((IModEntrypoint) this.handler).initialise(setup);
+        
+        ServerEvent.STARTING.subscribe(this::initServer);
+        ServerEvent.STOPPING.subscribe(this::initServer);
     }
     
     //==================================================================================================================
-    /// Gets the path to the mods folder of the current instance.
-    /// @return The mods directory
-    public Path getModsFolder() { return this.dirMods; }
-    
-    @Override public @Nullable MinecraftServer getServer()     { return this.handler.getServer(); }
-    @Override public           Path            getDataFolder() { return this.handler.getDataFolder(); }
+    @Override public @Nullable MinecraftServer getServer()       { return this.handler.getServer(); }
+    @Override public           Path            getDataFolder()   { return this.handler.getDataFolder(); }
+    @Override public           Environment     getPhysicalSide() { return this.handler.getPhysicalSide(); }
     
     //==================================================================================================================
     @Override public void initServer(final @Nullable MinecraftServer server) { this.handler.initServer(server); }
@@ -153,13 +218,10 @@ public final class Novia
     }
 
     //==================================================================================================================
-    @Override
-    public boolean isRenderThread() { return this.handler.isRenderThread(); }
-
-    @Override
-    public boolean isServerThread() { return this.handler.isServerThread(); }
-
+    @Override public boolean isRenderThread() { return this.handler.isRenderThread(); }
+    @Override public boolean isServerThread() { return this.handler.isServerThread(); }
+    @Override public boolean isInGame()       { return this.handler.isInGame(); }
+    
     //==================================================================================================================
-    @Override
-    public @Nullable LogicalSide guessLogicalSide() { return this.handler.guessLogicalSide(); }
+    @Override public @Nullable LogicalSide guessLogicalSide() { return this.handler.guessLogicalSide(); }
 }

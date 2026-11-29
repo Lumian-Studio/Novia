@@ -3,14 +3,14 @@
     "package": "xyz.lumian.novia.api.config.mixin.client",
     "compatibilityLevel": "JAVA_25",
     "client": [
-        "schema.AtomicSchemaMixin",
-        "schema.PatternSchemaMixin",
-        "schema.RangeSchemaMixin",
-        "schema.EnumSchemaMixin",
-        "schema.ElementSchemaMixin",
-        "schema.TupleSchemaMixin",
-        "schema.VariantSchemaMixin",
-        "schema.ConstantSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.AtomicSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.PatternSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.RangeSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.EnumSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.ElementSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.TupleSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.VariantSchemaMixin",
+        "xyz.lumian.novia.api.config.client.gui.property.definition.ConstantSchemaMixin",
         "RegistryBootstrapMixin"
     ],
     "injectors": {

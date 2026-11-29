@@ -1,0 +1,28 @@
+{
+    "schemaVersion": 1,
+    "id": "novia_toml_api",
+    "version": "${version}",
+    "name": "${name}",
+    "description": "A 3rd party library module that deals with the integration of TOML into Minecraft.",
+    "authors": ["LumiaLights"],
+    "contact": {
+        "homepage": "https://lumian.xyz/",
+        "sources": "https://github.com/Lumian-Studio/Novia",
+        "issues": "https://github.com/Lumian-Studio/Novia/issues"
+    },
+    "license": "MIT",
+    "icon": "assets/novia_toml_api/icon.png",
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "xyz.lumian.novia.api.toml.TomlApi"
+        ]
+    },
+    "mixins": [],
+    "depends": {
+        "fabricloader": "${fabric_loader_version}",
+        "java": "${java_version}",
+        "minecraft": "${minecraft_version}",
+        "novia_core_api": "${novia_core_version}"
+    }
+}

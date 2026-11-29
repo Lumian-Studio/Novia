@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -41,15 +41,15 @@ import xyz.lumian.novia.api.config.schema.IPropertySchema;
 
 
 //**********************************************************************************************************************
-public record ConstantSchema<T>(T value)
+public record ConstantSchema<T>(T constant)
     implements IPropertySchema<T>
 {
     //******************************************************************************************************************
     @Override
     public DataResult<T> validateValue(final T value)
     {
-        return (this.value.equals(value)
+        return (this.constant.equals(value)
             ? DataResult.success(value)
-            : DataResult.error(() -> String.format("Value '%s' does not equal constant '%s'", value, this.value)));
+            : this.compileError(value, (() -> "not equal to '" + this.constant + '\'')));
     }
 }

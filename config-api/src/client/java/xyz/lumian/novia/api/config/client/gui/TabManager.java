@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -45,9 +45,9 @@ import xyz.lumian.novia.api.config.client.document.ComponentStyle;
 import xyz.lumian.novia.api.config.client.document.ScreenDocument;
 import xyz.lumian.novia.api.config.client.document.ScreenEntry;
 import xyz.lumian.novia.api.config.client.document.TabDefinition;
-import xyz.lumian.novia.api.config.client.gui.schema.ISchemaFactory;
-import xyz.lumian.novia.api.config.client.gui.schema.IComponentFactory;
-import xyz.lumian.novia.api.config.client.gui.schema.component.NonSupportedSchemaButton;
+import xyz.lumian.novia.api.config.client.gui.property.IPropertyComponent;
+import xyz.lumian.novia.api.config.client.gui.property.IComponentFactory;
+import xyz.lumian.novia.api.config.client.gui.property.component.NonSupportedSchemaButton;
 import xyz.lumian.novia.api.config.property.Property;
 import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.config.spec.PropertySpec;
@@ -65,8 +65,8 @@ import java.util.stream.Stream;
 public class TabManager
 {
     //******************************************************************************************************************
-    public record PropertyEntry<Container>(
-        PropertySpec<Container>    spec,
+    public record PropertyEntry<T, Container>(
+        PropertySpec<T, Container> spec,
         PropertyId                 id,
         IConfigProvider<Container> provider,
         IComponentFactory<?>       factory,
@@ -75,10 +75,10 @@ public class TabManager
     )
     {
         //**************************************************************************************************************
-        public static @Nullable PropertyEntry<?> create(final ScreenEntry.Property property)
+        public static @Nullable PropertyEntry<?, ?> create(final ScreenEntry.Property property)
         {
             final Identifier         provider_id = property.id().providerId();
-            final IConfigProvider<?> provider    = ConfigManager.REGISTRY.get(provider_id);
+            final IConfigProvider<?> provider    = ConfigManager.REGISTRY.getProvider(provider_id);
             
             if (provider == null)
             {
@@ -93,7 +93,7 @@ public class TabManager
                 property.style().orElse(ComponentStyle.EMPTY));
         }
         
-        public static <Container> @Nullable PropertyEntry<Container> createImpl(
+        public static <T, Container> @Nullable PropertyEntry<T, Container> createImpl(
             final IConfigProvider<Container> provider,
             final PropertyId                 id,
             final Component                  title,
@@ -104,7 +104,7 @@ public class TabManager
             final ComponentStyle definition
         )
         {
-            final PropertySpec<Container> spec = provider.getSpec().flatPropertySpecs().get(id.pointer());
+            final PropertySpec<T, Container> spec = provider.getSpec().flatPropertySpecs().get(id.pointer());
             
             if (spec == null)
             {
@@ -115,7 +115,7 @@ public class TabManager
             
             IComponentFactory<?> comp_factory = null;
             
-            if (spec.schema() instanceof ISchemaFactory schema_factory)
+            if (spec.schema() instanceof IPropertyComponent schema_factory)
             {
                 comp_factory = schema_factory.novia$getFactory(id, definition);
             }

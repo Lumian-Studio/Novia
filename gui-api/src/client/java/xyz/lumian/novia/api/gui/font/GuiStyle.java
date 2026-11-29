@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -530,7 +530,7 @@ public class GuiStyle
     }
 
     @Override
-    public boolean equals(final Object o)
+    public boolean equals(final @Nullable Object o)
     {
         if (!(o instanceof GuiStyle other)) return false;
 

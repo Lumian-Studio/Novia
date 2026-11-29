@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -1201,7 +1201,8 @@ public class TextLayout
                 (tex2 != null ? tex2.getSampler() : null),
                 RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
         
-        ));
+            )
+        );
         
         for (final var line : this.lines)
         {

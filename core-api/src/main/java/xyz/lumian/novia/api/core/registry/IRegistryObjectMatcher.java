@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -44,10 +44,7 @@ import net.minecraft.resources.Identifier;
 public interface IRegistryObjectMatcher
 {
     //==================================================================================================================
-    default Identifier getId(final Holder<?> entry)
-    {
-        return entry.unwrapKey().orElseThrow().identifier();
-    }
+    default Identifier getId(final Holder<?> entry) { return entry.unwrapKey().orElseThrow().identifier(); }
     
     //==================================================================================================================
     <E> boolean match(Holder<E> entry);

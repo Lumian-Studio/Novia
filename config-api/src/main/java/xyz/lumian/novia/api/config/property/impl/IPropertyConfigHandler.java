@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -45,5 +45,5 @@ import xyz.lumian.novia.api.core.serialisation.Value;
 public interface IPropertyConfigHandler
 {
     //******************************************************************************************************************
-    <T> void notify(Property<T> property, T newValue);
+    <T> void notify(Property<T> property, Value newValue);
 }

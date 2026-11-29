@@ -1,18 +1,18 @@
 {
     "schemaVersion": 1,
-    "id": "novia-gui-api",
+    "id": "novia_gui_api",
     "version": "${version}",
     "name": "${name}",
-    "description": "A useful fabric module for the Novia that provides some GUI and general 2D drawing utils.",
-    "authors": ["LumiaLights"],
+    "description": "A useful fabric module for Novia that provides some GUI and general 2D drawing utils.",
+    "authors": ["Lumian Studio"],
     "contact": {
-        "homepage": "https://lumialights.xyz/",
-        "sources": "https://github.com/LumiaLights/Novia",
-        "issues": "https://github.com/LumiaLights/Novia/issues"
+        "homepage": "https://lumian.xyz/",
+        "sources": "https://github.com/Lumian-Studio/Novia",
+        "issues": "https://github.com/Lumian-Studio/Novia/issues"
     },
     "accessWidener": "novia-gui-api.accesswidener",
     "license": "MIT",
-    "icon": "assets/novia-gui-api/icon.png",
+    "icon": "assets/novia_gui_api/icon.png",
     "environment": "client",
     "entrypoints": {
         "client": [
@@ -32,6 +32,6 @@
         "fabricloader": "${fabric_loader_version}",
         "java": "${java_version}",
         "minecraft": "${minecraft_version}",
-        "novia-core-api": "*"
+        "novia_core_api": "${novia_core_version}"
     }
 }

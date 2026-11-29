@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,66 +35,28 @@
  */
 package xyz.lumian.novia.api.config.schema.builtin;
 
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.MapCodec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
+import org.intellij.lang.annotations.Language;
 import xyz.lumian.novia.api.config.schema.IPropertySchema;
-import xyz.lumian.novia.api.core.serialisation.Value;
-import xyz.lumian.novia.api.core.serialisation.codec.NoviaCodecs;
 
-import java.util.*;
 import java.util.regex.Pattern;
 
 
 
 //**********************************************************************************************************************
 public record PatternSchema(Pattern pattern)
-    implements IPropertySchema
+    implements IPropertySchema<String>
 {
     //******************************************************************************************************************
-    public static final PatternSchema           DEFAULT = new PatternSchema(Pattern.compile(".*"));
-    public static final MapCodec<PatternSchema> MAP_CODEC;
-    
-    //==================================================================================================================
-    static
-    {
-        MAP_CODEC = RecordCodecBuilder
-            .mapCodec(instance -> instance
-                .group(
-                    Value.Type.CODEC
-                        .optionalFieldOf("type")
-                        .validate(SchemaCodecHelper.createTypedValidator(Value.Type.STRING, "pattern"))
-                        .forGetter(_ -> Optional.empty()),
-                    NoviaCodecs.PATTERN
-                        .fieldOf("pattern")
-                        .forGetter(PatternSchema::pattern))
-                .apply(instance, ((_, pattern) -> new PatternSchema(pattern))));
-    }
+    public PatternSchema(@Language("RegExp") final String pattern) { this(Pattern.compile(pattern)); }
     
     //******************************************************************************************************************
-    public PatternSchema
-    {
-        Objects.requireNonNull(pattern, "pattern must not be null");
-    }
-    
-    //==================================================================================================================
-    @Override public Value.Type getType()    { return Value.Type.STRING; }
-    @Override public String     getTrigger() { return "pattern"; }
-    
-    @Override public MapCodec<PatternSchema> createMapCodec(final Codec<IPropertySchema> parent) { return MAP_CODEC; }
-    
-    //==================================================================================================================
     @Override
-    public DataResult<Value> validateValue(final Value value)
+    public DataResult<String> validateValue(final String value)
     {
-        final String string = value.getString();
-        
-        if (!this.pattern.matcher(string).matches())
+        if (!this.pattern.matcher(value).matches())
         {
-            return DataResult.error(() -> String.format(
-                "Invalid string '%s', did not match pattern '%s'",
-                string, this.pattern.pattern()));
+            return this.compileError(value, (() -> "did not match pattern '" + this.pattern.pattern() + '\''));
         }
         
         return DataResult.success(value);

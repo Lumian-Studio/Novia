@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,28 +35,29 @@
  */
 package xyz.lumian.novia.api.config.registry;
 
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import net.fabricmc.fabric.api.event.registry.DynamicRegistries;
-import net.fabricmc.fabric.api.event.registry.DynamicRegistrySetupCallback;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
+
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+import com.mojang.serialization.DynamicOps;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
 import xyz.lumian.novia.api.config.PropertyId;
-import xyz.lumian.novia.api.config.PropertyValidationException;
-import xyz.lumian.novia.api.config.event.ConfigRegistryEvent;
 import xyz.lumian.novia.api.config.provider.IConfigProvider;
+import xyz.lumian.novia.api.config.registry.loader.*;
 import xyz.lumian.novia.api.config.spec.ConfigSpec;
 import xyz.lumian.novia.api.config.spec.PropertySpec;
 import xyz.lumian.novia.api.core.Novia;
-import xyz.lumian.novia.api.core.serialisation.Value;
-import xyz.lumian.novia.api.core.util.JsonPointer;
+import xyz.lumian.novia.api.config.provider.StandaloneProvider;
+import xyz.lumian.novia.api.core.event.EventArgs;
+import xyz.lumian.novia.api.core.util.RefUtils;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 
@@ -65,170 +66,136 @@ import java.util.*;
 public final class ConfigRegistry
 {
     //******************************************************************************************************************
+    /// Specifies the type of config a provider represents.
+    public enum Type
+    {
+        /// Specifies that a provider shall only be available on the client.
+        CLIENT,
+        
+        /// Specifies that a provider shall only be available on the server.
+        SERVER,
+        
+        /// Specifies that a provider shall be available on both the client and the server.
+        SHARED,
+        ;
+    }
+    
+    public record RegisterArgs(IConfigProvider<?> provider) implements EventArgs {}
+    
+    //******************************************************************************************************************
+    public static final Function<Identifier, String> DEFAULT_ID_TO_FILE_MAPPER
+        = (id -> (id.getNamespace() + '/' + id.getPath()));
+    
+    //******************************************************************************************************************
     /// Looks up a [ConfigSpec] by its ID and returns it.
     /// @param specId The ID of the config specification
     /// @return The config specification or null if not found
     public static Optional<ConfigSpec<?>> getSpec(final Identifier specId) { return ConfigSpec.findSpec(specId); }
     
     //******************************************************************************************************************
-    @Nullable
-    public final ResourceKey<Registry<ProviderOverride>> overrideRegistryKey;
+    public final BaseProtectableEvent<ConfigRegistry, RegisterArgs> providerRegisteredEvent = new BaseProtectableEvent<>();
+    public final ISimpleEvent<ConfigRegistry>                       configFrozenEvent       = new ISimpleEvent<>();
     
-    //------------------------------------------------------------------------------------------------------------------
-    private final Map<Identifier, IConfigProvider<?>>   id2provider;
+    //==================================================================================================================
+    private final List<SinkContext<?>>                  sinks               = new ArrayList<>();
     private final Map<String, List<IConfigProvider<?>>> namespace2providers = new HashMap<>();
+    private final Map<Identifier, SinkContext<?>>       id2sink             = new HashMap<>();
+    private final Set<String>                           fileSet             = new HashSet<>();
+    private final Map<Identifier, IConfigProvider<?>>   id2provider;
     
     private volatile boolean frozen = false;
     
-    //******************************************************************************************************************
-    public ConfigRegistry(final @Nullable Identifier overrideRegistryId)
+    //------------------------------------------------------------------------------------------------------------------
     {
-        if (overrideRegistryId != null)
-        {
-            this.overrideRegistryKey = ResourceKey.createRegistryKey(overrideRegistryId);
-            DynamicRegistries.registerSynced(this.overrideRegistryKey, ProviderOverride.CODEC);
-            DynamicRegistrySetupCallback.EVENT.register(view -> view.registerEntryAdded(
-                this.overrideRegistryKey,
-                this::validateOverride));
-        }
-        else
-        {
-            this.overrideRegistryKey = null;
-        }
-        
         this.id2provider = new TreeMap<>(Comparator.comparing(Identifier::toString));
     }
     
-    //==================================================================================================================
-    public Codec<IConfigProvider<?>> getCodec()
+    //******************************************************************************************************************
+    public static boolean isProviderValidForEnvironment(final Type type, final IConfigProvider<?> provider)
     {
-        return Identifier.CODEC
-            .comapFlatMap((id ->
-            {
-                final IConfigProvider<?> provider = this.id2provider.get(id);
-                
-                if (provider == null)
-                {
-                    return DataResult.error(() -> "No provider for id '" + id + "' found");
-                }
-                
-                return DataResult.success(provider);
-            }),
-            IConfigProvider::getId);
-    }
-    
-    //==================================================================================================================
-    private void validateOverride(final int rawId, final Identifier providerId, final ProviderOverride override)
-    {
-        final IConfigProvider<?> provider = this.id2provider.get(providerId);
-        
-        if (provider == null)
+        if (type != ConfigRegistry.Type.SHARED)
         {
-            return;
-        }
-        
-        var it = override.overrides().entrySet().iterator();
-        
-        while (it.hasNext())
-        {
-            final Map.Entry<JsonPointer, Value> entry = it.next();
-            final PropertySpec<?>               spec  = provider.getSpec().flatPropertySpecs().get(entry.getKey());
-            
-            if (spec == null)
+            if (type != Novia.getIfEnv(ConfigRegistry.Type.CLIENT, ConfigRegistry.Type.SERVER))
             {
-                continue;
+                return false;
             }
             
-            try
+            if (provider.isSynced() && FabricLoader.getInstance().isDevelopmentEnvironment())
             {
-                spec.validate(entry.getValue());
-            }
-            catch (final PropertyValidationException ex)
-            {
-                Novia.LOGGER.error("invalid override '{}' for provider '{}'", entry.getKey(), providerId, ex);
-                it.remove();
+                Novia.LOGGER.warn("provider '{}' has synchronised properties but was added as a {} provider",
+                   provider.getId(), type.name().toLowerCase(Locale.ROOT));
             }
         }
+        
+        return true;
     }
     
-    //==================================================================================================================
-    /// Registers the given config provider.
-    /// @param id          The ID of the provider
-    /// @param builder     The provider builder
-    /// @param <Container> The config container type
-    /// @param <Provider>  The config provider type
-    /// @return The registered {@link IConfigProvider}
-    /// @throws ConfigRegistryException If a config with that same ID had already been registered before,
-    ///                                 or when the registry had already been frozen
-    public <Container, Provider extends IConfigProvider<Container>> Provider register(
-        final Identifier                                      id,
-        final IConfigProvider.Builder<?, Container, Provider> builder
-    )
-    {
-        Objects.requireNonNull(id,      "id must not be null");
-        Objects.requireNonNull(builder, "builder must not be null");
-        
-        if (this.frozen)
-        {
-            throw new ConfigRegistryException("The configuration registry had already been frozen");
-        }
-        
-        if (this.id2provider.containsKey(id))
-        {
-            throw new ConfigRegistryException("Config provider with ID '" + id + "' was already registered");
-        }
-        
-        final Provider provider = builder.build(id);
-        this.id2provider.put(id, provider);
-        
-        this.namespace2providers
-            .computeIfAbsent(id.getNamespace(), (k -> new ArrayList<>()))
-            .add(provider);
-        
-        ConfigRegistryEvent.REGISTER.invoker().handle(this, id, provider);
-        
-        return provider;
-    }
-    
-    //==================================================================================================================
+    //******************************************************************************************************************
     /// Gets a configuration provider by its ID.
     /// @param id The configuration ID
     /// @return The provider or null if none was registered for that ID
-    public @Nullable IConfigProvider<?> get(final Identifier id)
+    public Optional<IConfigProvider<?>> getProvider(final Identifier id)
     {
-        Objects.requireNonNull(id, "id must not be null");
-        return this.id2provider.get(id);
+        return Optional.ofNullable(this.id2provider.get(id));
     }
     
-    /// Tries to fetch a provider override for the given level if one was available, otherwise `null`
-    /// @param level      The level providing the overrides
-    /// @param providerId The ID of the provider
-    /// @return The provider override or null
-    public Optional<ProviderOverride> getOverride(final Level level, final Identifier providerId)
+    /// Gets the path of the file registered for the provider with the given id. The file is relative to the Minecraft
+    /// configuration directory and omits the file extension.
+    /// @param id The id of the provider to lookup
+    /// @return An optional containing the file path, or empty if no provider was registered for that ID
+    public Optional<String> getRelativePathForProvider(final Identifier id)
     {
-        if (this.overrideRegistryKey == null)
-        {
-            return Optional.empty();
-        }
-        
-        final HolderLookup.Provider                        manager   = level.registryAccess();
-        final Holder.Reference<Registry<ProviderOverride>> overrides = manager.getOrThrow(this.overrideRegistryKey);
-        
-        return overrides.value().get(providerId).map(Holder.Reference::value);
+        return this.findSinkForProvider(id).map(ctx -> ctx.sink().getFilePath());
     }
     
-    //==================================================================================================================
-    public @Nullable PropertySpec<?> findProperty(final PropertyId id)
+    /// Finds a [PropertySpec] for the given property id.
+    /// @param id The [PropertyId] to search for
+    public Optional<PropertySpec<?, ?>> findProperty(final PropertyId id)
     {
-        final IConfigProvider<?> provider = this.id2provider.get(id.providerId());
-        
-        if (provider == null)
-        {
-            return null;
-        }
-        
-        return provider.getSpec().flatPropertySpecs().get(id.pointer());
+        return this
+            .getProvider(id.providerId())
+            .map(prov -> prov.getSpec().flatPropertySpecs().get(id.pointer()));
     }
+    
+    public Optional<SinkContext<?>> findSinkForProvider(final Identifier providerId)
+    {
+        return Optional.ofNullable(this.id2sink.get(providerId));
+    }
+    
+    public Codec<IConfigProvider<?>> providerCodec()
+    {
+        return Identifier.CODEC.comapFlatMap(
+            (id -> this.getProvider(id)
+                .map(DataResult::success)
+                .orElseGet(() -> DataResult.error(() -> "No provider for id '" + id + "' found"))),
+            IConfigProvider::getId);
+    }
+    
+    public Codec<Pair<IConfigProvider<?>, PropertySpec<?, ?>>> propertyCodec()
+    {
+        return PropertyId.CODEC.comapFlatMap(
+            (id -> this.getProvider(id.providerId())
+                .<Pair<IConfigProvider<?>, PropertySpec<?, ?>>>flatMap(provider
+                    -> provider.getSpec().findProperty(id.pointer()).map(spec -> Pair.of(provider, spec)))
+                .map(DataResult::success)
+                .orElseGet(() -> DataResult.error(() -> "no provider or property found for id '" + id + "'"))),
+            (p -> new PropertyId(p.getFirst().getId(), p.getSecond().pointer())));
+    }
+    
+    /// {@return a set of identifiers for each registered provider}
+    public Set<Identifier> identifiers() { return Set.copyOf(this.id2provider.keySet()); }
+    
+    /// Gets a map with each element being a list of providers that share the same namespace mapped to that namespace.
+    /// @return The namespaced map
+    public Map<String, List<IConfigProvider<?>>> namespaced() { return Map.copyOf(this.namespace2providers); }
+    
+    /// {@return a set containing all registered providers}
+    public Set<IConfigProvider<?>> providers() { return Set.copyOf(this.id2provider.values()); }
+    
+    /// {@return a set of identifiers mapped to their registered providers}
+    public Set<Map.Entry<Identifier, IConfigProvider<?>>> entries() { return Set.copyOf(this.id2provider.entrySet()); }
+    
+    public Stream<SinkContext<?>> streamSinks() { return this.sinks.stream(); }
     
     //==================================================================================================================
     /// Determines whether this registry contains any providers.
@@ -243,12 +210,9 @@ public final class ConfigRegistry
     /// @return The number of providers
     public int size() { return this.id2provider.size(); }
     
-    //==================================================================================================================
-    /**
-     * Determines whether this registry contains a provider with that ID.
-     * @param id The ID to search
-     * @return True if there is a provider by that ID
-     */
+    /// Determines whether this registry contains a provider with that ID.
+    /// @param id The ID to search
+    /// @return True if there is a provider by that ID
     public boolean contains(final Identifier id)
     {
         Objects.requireNonNull(id, "id must not be null");
@@ -256,26 +220,169 @@ public final class ConfigRegistry
     }
     
     //==================================================================================================================
-    public Set<Identifier> identifiers() { return new HashSet<>(this.id2provider.keySet()); }
+    /// Registers a single provider with the given file destination.
+    ///
+    /// Do note that if type is [Type#SHARED], it is best NOT to use [StandaloneProvider] unless custom thread-safety
+    /// measures are established.
+    ///
+    /// @param type          The [Type] of the configuration
+    /// @param provider      The [IConfigProvider] to register
+    /// @param ops           The [DynamicOps] instance used to encode/decode the provider
+    /// @param pathConverter The path generator for the provider; the path is relative to the Minecraft `config`
+    ///                      directory and should not suffix a file extension
+    public void registerProvider(final Type type, final IConfigProvider<?> provider, final DynamicOps<?> ops,
+                                 final Function<Identifier, String> pathConverter)
+    {
+        if (!ConfigRegistry.isProviderValidForEnvironment(type, provider))
+        {
+            return;
+        }
+        
+        final Identifier id = provider.getId();
+        
+        if (this.id2provider.containsKey(id))
+        {
+            throw new ConfigRegistryException("configuration registry has provider with id '" + id
+                                                  + "' already registered");
+        }
+        
+        final String file_path = pathConverter.apply(id);
+        
+        if (!this.fileSet.add(file_path))
+        {
+            throw new ConfigRegistryException(
+                "destination file '%s' for provider '%s' was already registered for a different provider"
+                    .formatted(file_path, id));
+        }
+        
+        final SinkContext<?> sink = new SinkContext<>(
+            new IFileSet.Single<>(file_path, provider),
+            ops);
+        this.id2sink.put(id, sink);
+        this.sinks.add(sink);
+        
+        this.id2provider.put(id, provider);
+        this.namespace2providers
+            .computeIfAbsent(id.getNamespace(), (k -> new ArrayList<>()))
+            .add(provider);
+        
+        this.providerRegisteredEvent.post(this, new RegisterArgs(provider));
+    }
     
-    /// Gets a map with every element being a list of providers that share the same namespace mapped to that namespace.
-    /// @return The namespaced map
-    public Map<String, List<IConfigProvider<?>>> namespaced() { return this.namespace2providers; }
+    /// Registers a single provider with the provider's ID as file location.
+    ///
+    /// Do note that if type is [Type#SHARED], it is best NOT to use [StandaloneProvider] unless custom thread-safety
+    /// measures are established.
+    ///
+    /// @param type     The [Type] of the configuration
+    /// @param provider The [IConfigProvider] to register
+    /// @param ops      The [DynamicOps] instance used to encode/decode the provider
+    public void registerProvider(final Type type, final IConfigProvider<?> provider, final DynamicOps<?> ops)
+    {
+        this.registerProvider(type, provider, ops, ConfigRegistry.DEFAULT_ID_TO_FILE_MAPPER);
+    }
     
-    public Set<IConfigProvider<?>> providers() { return new HashSet<>(this.id2provider.values()); }
+    /// Registers all providers from the list with the given file destinations.
+    /// @param providers     The list of providers to register
+    /// @param ops           The [DynamicOps] instance used to encode/decode the providers
+    /// @param pathConverter The path generator for the provider; the path is relative to the Minecraft `config`
+    ///                      directory and should not suffix a file extension
+    public void registerAllProviders(final ProviderList providers, final DynamicOps<?> ops,
+                                     final Function<Identifier, String> pathConverter)
+    {
+        this.registerAllProviders_impl(providers, (provider ->
+        {
+            final Identifier id        = provider.getId();
+            final String     file_path = pathConverter.apply(id);
+            
+            final SinkContext<?> sink = new SinkContext<>(
+                new IFileSet.Single<>(file_path, provider),
+                ops);
+            this.id2sink.put(id, sink);
+            this.sinks.add(sink);
+        }));
+    }
     
-    public Set<Map.Entry<Identifier, IConfigProvider<?>>> entries() { return this.id2provider.entrySet(); }
+    /// Registers all providers from the list with the providers IDs as their file locations.
+    /// @param providers The list of providers to register
+    /// @param ops       The [DynamicOps] instance used to encode/decode the providers
+    public void registerAllProviders(final ProviderList providers, final DynamicOps<?> ops)
+    {
+        this.registerAllProviders(providers, ops, ConfigRegistry.DEFAULT_ID_TO_FILE_MAPPER);
+    }
+    
+    /// Registers a complex configuration layout that may group providers into the same file if so desired.
+    /// @param providers The list of providers to register
+    /// @param ops       The [DynamicOps] instance used to encode/decode the providers
+    /// @param layout    The [IConfigLayout] factory describing the file sets for all the providers
+    public void registerLayout(final ProviderList providers, final DynamicOps<?> ops, final IConfigLayout layout)
+    {
+        this.registerAllProviders_impl(providers, RefUtils.emptyConsumer());
+        
+        final List<? extends IConfigSink> sinks = layout.create(providers);
+        
+        for (final var sink : sinks)
+        {
+            final String path = sink.getFilePath();
+            
+            if (!this.fileSet.add(path))
+            {
+                throw new ConfigRegistryException("destination file '" + path
+                                                      + "' was already registered for a different provider");
+            }
+            
+            final SinkContext<?> sink_ctx = new SinkContext<>(sink, ops);
+            this.id2sink.putAll(sink.streamProviders()
+                .collect(Collectors.toMap(IConfigProvider::getId, (e -> sink_ctx))));
+            this.sinks.add(sink_ctx);
+        }
+    }
+    
+    //------------------------------------------------------------------------------------------------------------------
+    private void registerAllProviders_impl(final ProviderList providers, final Consumer<IConfigProvider<?>> applicator)
+    {
+        providers.freeze();
+        
+        List<IConfigProvider<?>> ns_providers   = null;
+        String                   last_namespace = "";
+        
+        for (final var provider : providers.getProviderMap().values())
+        {
+            final Identifier id = provider.getId();
+            
+            if (this.id2provider.containsKey(id))
+            {
+                throw new ConfigRegistryException("configuration registry has provider with id '" + id
+                                                      + "' already registered");
+            }
+            
+            applicator.accept(provider);
+            
+            this.id2provider.put(id, provider);
+            
+            if (!id.getNamespace().equals(last_namespace))
+            {
+                last_namespace = id.getNamespace();
+                ns_providers   = this.namespace2providers.computeIfAbsent(last_namespace, (k -> new ArrayList<>()));
+            }
+            
+            Objects.requireNonNull(ns_providers).add(provider);
+            this.providerRegisteredEvent.post(this, new RegisterArgs(provider));
+        }
+    }
     
     //==================================================================================================================
+    /// Freezes the registry.
+    /// @return The collection of provider entries in this registry
     public Set<Map.Entry<Identifier, IConfigProvider<?>>> freeze()
     {
         if (this.frozen)
         {
-            throw new ConfigRegistryException("The configuration registry had already been frozen");
+            throw new ConfigRegistryException("The configuration registry has already been frozen");
         }
         
         this.frozen = true;
-        ConfigRegistryEvent.FREEZING.invoker().handle(this);
+        this.configFrozenEvent.post(this, EventArgs.EMPTY);
         
         return this.entries();
     }

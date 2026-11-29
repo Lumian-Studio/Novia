@@ -1,0 +1,64 @@
+//// NO CHANGES ABOVE HERE
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////  USER DEF ZONE 🔓 /////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/// CHANGE REPOSITORY FOR YOUR MOD LOADER
+
+/// for some reason we still have to define this here, gradle is so annoying duhhh
+pluginManagement {
+    repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////  USER DEF ZONE 🔓 /////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//// NO CHANGES BELOW HERE
+
+
+
+final loader = getProperty("loader_name")
+
+dependencyResolutionManagement {
+    versionCatalogs {
+        create('libs') {
+            from(files('../gradle/libs.versions.toml'))
+        }
+        create('features') {
+            from(files('../gradle/feature.versions.toml'))
+        }
+        create('platform') {
+            from(files("../gradle/${loader}.versions.toml"))
+        }
+    }
+}
+
+buildscript {
+	repositories { mavenCentral() }
+
+    dependencies {
+        classpath('org.tomlj:tomlj:1.1.1')
+    }
+}
+
+rootProject.name = "novia-${loader}"
+
+final t_file   = file('../gradle/feature.versions.toml')
+final toml     = org.tomlj.Toml.parse(t_file.toPath())
+final features = toml.getTable('bundles').getArray('features').toList()
+
+features.forEach { module ->
+    final def module_name = "../${module}-api"
+    include module_name
+    project(":${module_name}").name = "novia-${module}-api-${loader}"
+}
+
+include '../test-mod'
+project(':../test-mod').name = 'test-mod'

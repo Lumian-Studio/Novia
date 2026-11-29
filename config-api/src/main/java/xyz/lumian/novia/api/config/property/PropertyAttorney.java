@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,9 +36,10 @@
 package xyz.lumian.novia.api.config.property;
 
 import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.Nullable;
+import xyz.lumian.novia.api.config.PropertyValidationException;
 import xyz.lumian.novia.api.config.property.impl.IPropertyConfigHandler;
 import xyz.lumian.novia.api.config.spec.PropertySpec;
+import xyz.lumian.novia.api.core.serialisation.Value;
 
 
 
@@ -47,14 +48,41 @@ import xyz.lumian.novia.api.config.spec.PropertySpec;
 public abstract class PropertyAttorney
 {
     //******************************************************************************************************************
-    public static <T, Container> void bind(final Property<T> property, final PropertySpec<T, Container> spec,
-                                           final @Nullable IPropertyConfigHandler handler)
+    public static <T, Container> void bindSpec(final Property<T> property, final PropertySpec<T, Container> spec)
     {
-        property.bind(spec, handler);
+        property.bindSpecification(spec);
     }
     
-    public static <T> void setOverride(final Property<T> property, final @Nullable T value)
+    public static <T> void attachHandler(final Property<T> property, final IPropertyConfigHandler handler)
     {
-        property.setOverride(value);
+        property.attachHandler(handler);
+    }
+    
+    public static <T> void setCachedValidated(final Property<T> property, final Value value, final boolean shouldSync,
+                                              final boolean notify)
+        throws PropertyValidationException
+    {
+        property.setCached(value, true, shouldSync, notify);
+    }
+    
+    public static <T> void setCachedUnchecked(final Property<T> property, final Value value, final boolean shouldSync,
+                                              final boolean notify)
+    {
+        try { property.setCached(value, false, shouldSync, notify); }
+        catch (final PropertyValidationException _) {}
+    }
+    
+    public static <T> void setValueInternalValidated(final Property<T> property, final T value,
+                                                     final boolean shouldSync, final boolean notify)
+        throws PropertyValidationException
+    {
+        property.setValueImpl(value, true, shouldSync, notify);
+    }
+    
+    public static <T> void setValueInternalUnchecked(final Property<T> property, final T value,
+                                                     final boolean shouldSync, final boolean notify)
+    {
+        try { property.setValueImpl(value, false, shouldSync, notify); }
+        catch (final PropertyValidationException _) {}
     }
 }

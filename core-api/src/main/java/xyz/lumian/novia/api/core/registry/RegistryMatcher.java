@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,6 +35,7 @@
  */
 package xyz.lumian.novia.api.core.registry;
 
+import it.unimi.dsi.fastutil.chars.CharPredicate;
 import net.minecraft.IdentifierException;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -55,7 +56,6 @@ import xyz.lumian.novia.api.core.block.BlockContext;
 import java.text.CharacterIterator;
 import java.text.StringCharacterIterator;
 import java.util.*;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -199,11 +199,11 @@ public record RegistryMatcher(
             if (it.current() == '#')
             {
                 it.next();
-                result.add(new TagMatcher(parseMethod(it, (_ -> false))));
+                result.add(new TagMatcher(parseMethod(it, (c -> false))));
             }
             else
             {
-                result.add(parseMethod(it, (_ -> false)));
+                result.add(parseMethod(it, (c -> false)));
             }
         }
         
@@ -263,11 +263,11 @@ public record RegistryMatcher(
                 case '#' ->
                 {
                     it.next();
-                    yield new TagMatcher(RegistryMatcher.parseMethod(it, RegistryMatcher.charEquals('|')));
+                    yield new TagMatcher(RegistryMatcher.parseMethod(it, (c2 -> (c2 == '|'))));
                 }
                 
                 // The remaining types are registry ID expressions
-                default -> RegistryMatcher.parseMethod(it, RegistryMatcher.charEquals('|'));
+                default -> RegistryMatcher.parseMethod(it, (c2 -> (c2 == '|')));
             });
         }
         while (it.next() != CharacterIterator.DONE);
@@ -276,12 +276,12 @@ public record RegistryMatcher(
     }
     
     //------------------------------------------------------------------------------------------------------------------
-    private static IMethodMatcher parseMethod(final CharacterIterator it, final Function<Character, Boolean> terminator)
+    private static IMethodMatcher parseMethod(final CharacterIterator it, final CharPredicate terminator)
     {
         char c = it.current();
         
         // Method cannot start with an expression terminator
-        if (c == CharacterIterator.DONE || terminator.apply(c))
+        if (c == CharacterIterator.DONE || terminator.test(c))
         {
             throw new MatcherSyntaxException("Empty match sub-expression at " + (it.getIndex() + 1));
         }
@@ -293,7 +293,7 @@ public record RegistryMatcher(
             {
                 final char n = it.next();
                 
-                if (n == CharacterIterator.DONE || terminator.apply(n))
+                if (n == CharacterIterator.DONE || terminator.test(n))
                 {
                     throw new MatcherSyntaxException("Empty RegEx pattern at " + (it.getIndex() + 1));
                 }
@@ -317,7 +317,7 @@ public record RegistryMatcher(
             {
                 c = it.next();
                 
-                if (c == CharacterIterator.DONE || terminator.apply(c))
+                if (c == CharacterIterator.DONE || terminator.test(c))
                 {
                     throw new MatcherSyntaxException("Empty name pattern at " + (it.getIndex() + 1));
                 }
@@ -332,7 +332,7 @@ public record RegistryMatcher(
                     result.append(c);
                     c = it.next();
                 }
-                while (!(c == CharacterIterator.DONE || terminator.apply(c) || Character.isWhitespace(c)));
+                while (!(c == CharacterIterator.DONE || terminator.test(c) || Character.isWhitespace(c)));
                 
                 final String  content             = result.toString();
                 final boolean is_wildcard_pattern = (content.indexOf('*') > -1 || content.indexOf('?') > -1);
@@ -358,7 +358,7 @@ public record RegistryMatcher(
         
         final char end = RegistryMatcher.skipWhitespace(it);
         
-        if (end != CharacterIterator.DONE && !terminator.apply(end))
+        if (end != CharacterIterator.DONE && !terminator.test(end))
         {
             throw new MatcherSyntaxException(String.format(
                 "Unexpected '%c' token in method expression at %d, expected match expression terminator",
@@ -417,8 +417,6 @@ public record RegistryMatcher(
         
         return result.toString();
     }
-    
-    private static Function<Character, Boolean> charEquals(final char c) { return (oc -> (c == oc)); }
     
     //******************************************************************************************************************
     /// Matches against a block state.

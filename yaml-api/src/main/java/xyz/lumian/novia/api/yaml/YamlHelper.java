@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,12 +35,8 @@
  */
 package xyz.lumian.novia.api.yaml;
 
-import org.apache.commons.io.IOUtils;
-import org.jetbrains.annotations.Nullable;
-import org.snakeyaml.engine.v2.api.Dump;
-import org.snakeyaml.engine.v2.api.DumpSettings;
-import org.snakeyaml.engine.v2.api.LoadSettings;
-import org.snakeyaml.engine.v2.api.StreamDataWriter;
+import com.mojang.serialization.DataResult;
+import org.snakeyaml.engine.v2.api.*;
 import org.snakeyaml.engine.v2.api.lowlevel.Compose;
 import org.snakeyaml.engine.v2.nodes.Node;
 
@@ -55,28 +51,34 @@ import java.nio.file.Path;
 public class YamlHelper
 {
     //******************************************************************************************************************
-    public static @Nullable Node parse(final Reader reader, final LoadSettings settings)
-        throws IOException
+    public static DataResult<Node> parse(final Reader reader, final LoadSettings settings)
     {
-        return parse(IOUtils.toString(reader), settings);
+        return (new Compose(settings)).composeReader(reader)
+            .map(DataResult::success)
+            .orElseGet(() -> DataResult.error(() -> "could not parse document"));
     }
 
-    public static @Nullable Node parse(final InputStream stream, final LoadSettings settings)
-        throws IOException
+    public static DataResult<Node> parse(final InputStream stream, final LoadSettings settings)
     {
-        return parse(IOUtils.toString(stream, StandardCharsets.UTF_8), settings);
+        return (new Compose(settings)).composeInputStream(stream)
+            .map(DataResult::success)
+            .orElseGet(() -> DataResult.error(() -> "could not parse document"));
     }
 
-    public static @Nullable Node parse(final Path file, final LoadSettings settings)
+    public static DataResult<Node> parse(final Path file, final LoadSettings settings)
         throws IOException
     {
-        return parse(Files.readString(file), settings);
+        try (final var in = Files.newInputStream(file))
+        {
+            return YamlHelper.parse(in, settings);
+        }
     }
 
-    public static @Nullable Node parse(final String text, final LoadSettings settings)
+    public static DataResult<Node> parse(final String text, final LoadSettings settings)
     {
-        final Compose compose = new Compose(settings);
-        return compose.composeString(text).orElse(null);
+        return (new Compose(settings)).composeString(text)
+            .map(DataResult::success)
+            .orElseGet(() -> DataResult.error(() -> "could not parse document"));
     }
     
     //==================================================================================================================
@@ -87,15 +89,18 @@ public class YamlHelper
     }
 
     public static void serialise(final OutputStream stream, final Node node, final DumpSettings settings)
-        throws IOException
     {
-        IOUtils.write(YamlHelper.serialiseToString(node, settings), stream, StandardCharsets.UTF_8);
+        final Dump dump = new Dump(settings);
+        dump.dumpNode(node, new YamlOutputStreamWriter(stream, StandardCharsets.UTF_8));
     }
 
     public static void serialise(final Path file, final Node node, final DumpSettings settings)
         throws IOException
     {
-        Files.writeString(file, YamlHelper.serialiseToString(node, settings));
+        try (final var out = Files.newOutputStream(file))
+        {
+            YamlHelper.serialise(out, node, settings);
+        }
     }
 
     public static String serialiseToString(final Node node, final DumpSettings settings)
@@ -103,7 +108,6 @@ public class YamlHelper
         final Dump          dump   = new Dump(settings);
         final StringBuilder result = new StringBuilder();
         dump.dumpNode(node, YamlHelper.stringBuilder(result));
-        
         return result.toString();
     }
     
@@ -114,7 +118,6 @@ public class YamlHelper
         {
             //**********************************************************************************************************
             @Override public void write(final String str) { writer.append(str); }
-
             @Override public void write(final String str, int off, int len) { writer.append(str, off, (off + len)); }
 
             //==========================================================================================================

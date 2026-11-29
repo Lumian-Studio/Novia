@@ -1,0 +1,5 @@
+{
+    "novia.modloadingissue.noviafml.wrong_modfile": "Mod {0} has been loaded with the wrong mod file loader, are you sure the mod was setup with the necessary service providers?",
+    "novia.modloadingissue.noviafml.unknown_mod": "File {2} contains mod entrypoint §6{1}§r, but no mod was defined for module.",
+    "novia.modloadingissue.noviafml.ambiguous_mod_declaration": "Ambiguous mod container declaration, found {0} mods! Novia allows only one declared mod per module."
+}

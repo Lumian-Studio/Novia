@@ -1,43 +1,27 @@
 plugins {
-    id 'novia.fabric-conventions'
+    alias platform.plugins.conventions
 }
 
-static def addFeature(proj, lib)
-{
-    proj.dependencies {
-        final def module = lib.get().name
-        api project(":${module}")
-        clientImplementation proj.project(":${module}").sourceSets.client.output
-    }
-}
-
-static def nestedJar(proj, lib)
-{
-    proj.dependencies {
-        include lib
-    }
-}
+final loader = project.loader_name
 
 subprojects { p ->
-    if (p.name == "test-mod")
+    apply plugin: platform.plugins.conventions.get().pluginId
+
+    if (p.name.startsWith("novia-platform-api"))
     {
         return
     }
 
-    apply plugin: 'novia.fabric-conventions'
-}
+    novia.addFeature(p, features.platform)
 
-configurations {
-    nestedJars {
-        transitive = false
+    dependencies {
+        annotationProcessor project(":${features.platform.get().name}-${loader}")
     }
 }
 
 dependencies {
-    features.bundles.novia.get().name.each { module ->
-        api project(":${module}")
-        nestedJars project(":${module}")
+    features.bundles.features.get().name.each { module ->
+        api project(":${module}-${loader}")
+        nestedJars project(":${module}-${loader}")
     }
 }
-
-loom.nestJars(tasks.named("jar"), configurations.nestedJars)

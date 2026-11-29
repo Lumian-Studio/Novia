@@ -1,12 +1,37 @@
 plugins {
     id 'net.fabricmc.fabric-loom'
     id 'com.github.gmazzo.buildconfig'
+    id 'novia.repositories'
 }
 
-group = project.mod_package
+layout.buildDirectory.set(file("build/fabric"))
 
-def module_id   = project.mod_id
-def module_name = project.mod_name
+abstract class PlatformToolsFabric {
+    /// Adds an api dependency to the project
+    void addFeature(proj, lib)
+    {
+        final def loader = proj.loader_name;
+        proj.dependencies {
+            final module = ":${lib.get().name}-${loader}"
+            api                       project(module)
+            clientImplementation proj.project(module).sourceSets.client.output
+        }
+    }
+
+    void accessor(proj, fileName)
+    {
+        proj.loom {
+            accessWidenerPath = proj.file("src/client/resources/${fileName}.accesswidener")
+        }
+    }
+}
+
+extensions.create('novia', PlatformToolsFabric)
+
+group = 'xyz.lumian.novia.api'
+
+def module_id   = ""
+def module_name = ""
 
 if (project.hasProperty('module_id'))
 {
@@ -15,26 +40,32 @@ if (project.hasProperty('module_id'))
         throw new InvalidUserCodeException("gradle name is not defined for project '${rootProject.name}'")
     }
 
-    module_id   += "-${project.module_id}-api"
-    module_name += " ${project.module_name} API"
+    module_id   = "novia-${project.module_id}"
+    module_name = "Novia ${project.module_name}"
+    version     = features[project.module_id].get().version
 
-    version = features[project.module_id].get().version
+    if (project.module_id != "test")
+    {
+        module_id   += "-api"
+        module_name += " API"
+    }
 }
 else
 {
-    version = features.versions.novia.get()
+    module_id   = project.mod_id
+    module_name = project.mod_name
+    version     = features.versions.novia.get()
 }
 
-base { archivesName = "${module_id}" }
-
-repositories {
-    maven {
-        name = 'Fabric'
-        url = 'https://maven.fabricmc.net/'
+configurations {
+    nestedJars {
+        transitive = false
     }
-
-    maven { url = "https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1" }
 }
+
+loom.nestJars(tasks.named("jar"), configurations.nestedJars)
+
+base { archivesName = "${module_id}-fabric" }
 
 dependencies {
     minecraft libs.minecraft
@@ -57,6 +88,34 @@ loom {
         "${module_id}" {
             sourceSet sourceSets.main
             sourceSet sourceSets.client
+        }
+    }
+
+    runs {
+        client {
+            client()
+        }
+
+        server {
+            server()
+        }
+
+        configureEach {
+            runDir("run/fabric")
+        }
+    }
+}
+
+sourceSets {
+    named('main') {
+        java {
+            srcDirs files('src/main/fabric')
+        }
+    }
+
+    named('client') {
+        java {
+            srcDirs files('src/client/fabric')
         }
     }
 }
@@ -103,12 +162,17 @@ processResources {
     def fl_version = ">=${platform.fabric.loader.get().version}"
 
     inputs.property "version",               project.version
-    inputs.property "id",                    module_id
+    inputs.property "id",                    module_id.replace("-", "_")
     inputs.property "name",                  module_name
     inputs.property "minecraft_version",     mc_version
     inputs.property "java_version",          java_version
     inputs.property "fabric_loader_version", fl_version
     inputs.property "fabric_api_version",    "*"
+
+    features.bundles.features.get().each { entry ->
+        final name = entry.name.split('-')[1]
+        inputs.property "novia_${name}_version", entry.version
+    }
 
     filesMatching("fabric.mod.json") {
         expand "version":               project.version,
@@ -118,6 +182,7 @@ processResources {
                "java_version":          java_version,
                "fabric_loader_version": fl_version,
                "fabric_api_version":    "*"
+        expand inputs.properties.findAll { it.key.startsWith('novia_') }
     }
 }
 
@@ -137,7 +202,7 @@ if (project.build_define.toBoolean())
         final def pkg = (project.group + '.' + project.module_id)
 
         forClass(pkg, (project.module_id.capitalize() + 'Define')) {
-            buildConfigField String.class, 'ID',         module_id
+            buildConfigField String.class, 'ID',         module_id.replace("-", "_")
             buildConfigField String.class, 'NAME',       module_name
             buildConfigField String.class, 'VERSION',    features.versions.novia.get()
             buildConfigField String.class, 'MC_VERSION', libs.versions.minecraft.get()

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -37,20 +37,30 @@ package xyz.lumian.novia.api.yaml.test;
 
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Maps;
+import com.google.gson.JsonElement;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import org.intellij.lang.annotations.Language;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.snakeyaml.engine.v2.nodes.Node;
+import org.snakeyaml.engine.v2.common.ScalarStyle;
+import org.snakeyaml.engine.v2.nodes.*;
 import xyz.lumian.novia.api.core.serialisation.Value;
+import xyz.lumian.novia.api.core.serialisation.dynops.DynamicOpsSerialisers;
+import xyz.lumian.novia.api.core.serialisation.dynops.IDynamicOpsSerialiser;
+import xyz.lumian.novia.api.yaml.YamlApi;
 import xyz.lumian.novia.api.yaml.YamlOps;
 import xyz.lumian.novia.api.yaml.YamlOpsSerialiser;
+import xyz.lumian.novia.api.yaml.tags.ITagCodec;
+import xyz.lumian.novia.api.yaml.tags.YamlTag;
 
 import java.nio.ByteBuffer;
 import java.util.*;
+import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 
 
@@ -269,6 +279,9 @@ public class YamlSerialiserTest
     @Test
     void serialise()
     {
+        // init mod stuff
+        (new YamlApi()).onInitialize();
+        
         final DataResult<Node> node = Value.CODEC.encodeStart(YamlOps.INSTANCE, this.all);
         Assertions.assertTrue(node.isSuccess(), () -> node.error().orElseThrow().message());
         Assertions.assertDoesNotThrow(() -> YamlOpsSerialiser.INSTANCE.serialiseString(node.getOrThrow()));
@@ -277,6 +290,10 @@ public class YamlSerialiserTest
     @Test
     void deserialise()
     {
+        // init mod stuff
+        (new YamlApi()).onInitialize();
+        
+        // This example was AI generated
         @Language("YAML")
         final String document = """
             # 1. Comments & Basic Scalar Data Types
@@ -300,23 +317,20 @@ public class YamlSerialiserTest
                 Indentation is kept intact.
             
             # 3. Anchors (&), Aliases (*), and Merge Keys (<<)
-            default_server_config:
-              protocol: &proto https
-              timeout_ms: &timeout 5000
-              retries: &retries 3
-              debug: &debug false
+            default_server_config: &defaultconfig
+              protocol: https
+              timeout_ms: 5000
+              retries: 3
+              debug: false
             
             production_server:
+              !!merge <<: *defaultconfig
               host: "://example.com"
-              protocol: *proto
-              timeout_ms: *timeout
-              retries: *retries
               debug: false
             
             staging_server:
+              !!merge <<: *defaultconfig
               host: "://example.com"
-              protocol: *proto
-              timeout_ms: *timeout
               retries: 7
               debug: true
             
@@ -350,7 +364,7 @@ public class YamlSerialiserTest
             flow_map: { cpu: "8-core", ram: "16GB", storage: "1TB NVMe" }
             """;
         
-        final DataResult<TestDocument> res = YamlOpsSerialiser.INSTANCE.decodeString(document, TestDocument.CODEC);
+        final DataResult<TestDocument> res = YamlOpsSerialiser.INSTANCE.parseString(document, TestDocument.CODEC);
         
         if (res.isError())
         {
@@ -416,5 +430,184 @@ public class YamlSerialiserTest
                 Map.of("cpu", "8-core", "ram", "16GB", "storage", "1TB NVMe"),
                 doc.flow_map)
             .areEqual());
+    }
+    
+    private record CustomTagTest(
+        boolean       inverted,
+        List<Integer> generated,
+        int           mapSizeTest,
+        int           seqSizeTest
+    )
+    {
+        //**************************************************************************************************************
+        public static final Codec<CustomTagTest> CODEC = RecordCodecBuilder.create(i -> i
+            .group(
+                Codec.BOOL
+                    .fieldOf("inverted_bool")
+                    .forGetter(CustomTagTest::inverted),
+                Codec.INT.listOf()
+                    .fieldOf("generated")
+                    .forGetter(CustomTagTest::generated),
+                Codec.INT
+                    .fieldOf("map_size_test")
+                    .forGetter(CustomTagTest::mapSizeTest),
+                Codec.INT
+                    .fieldOf("seq_size_test")
+                    .forGetter(CustomTagTest::seqSizeTest))
+            .apply(i, CustomTagTest::new));
+    }
+    
+    @Test
+    void tagTest()
+    {
+        // init mod stuff
+        (new YamlApi()).onInitialize();
+        
+        @Language("YAML")
+        final String document = """
+            inverted_bool: !invert true
+            generated: !generate 10
+            
+            map_size_test: !size
+              key1: test
+              key2: true
+              key3: 9
+              key4:
+                subkey1: null
+                subkey2: jajaja
+              key5:
+              - "entry1"
+              - 0.0
+  
+            seq_size_test: !size
+            - "test"
+            - true
+            - 9
+            - subkey1: null
+              subkey2: jajaja
+            - - "entry1"
+              - 0.0
+            """;
+        
+        final YamlTag<Boolean> invert_tag = YamlTag.create("invert", Boolean.class);
+        final ITagCodec.TBool  inverter   = (input ->
+        {
+            if (input instanceof ScalarNode snode)
+            {
+                final String  value = snode.getValue();
+                final Boolean bool  = (value.equalsIgnoreCase("false")
+                    ? Boolean.FALSE
+                    : (value.equalsIgnoreCase("true") ? Boolean.TRUE : null));
+                
+                if (bool != null)
+                {
+                    return DataResult.success(!bool);
+                }
+            }
+            
+            return DataResult.error(() -> "Not a boolean");
+        });
+        
+        final YamlTag<YamlOps.YamlSequence> generate_tag = YamlTag.create("generate", YamlOps.YamlSequence.class);
+        final ITagCodec.Sequence            generator    = (input ->
+        {
+            if (input instanceof ScalarNode snode)
+            {
+                final String value = snode.getValue();
+                
+                try
+                {
+                    final int ints = Integer.parseInt(value);
+                    return DataResult.success(IntStream.range(0, ints)
+                        .mapToObj(i -> new ScalarNode(Tag.INT, String.valueOf(i), ScalarStyle.PLAIN))
+                        .collect(YamlOps.YamlSequence.toList()));
+                }
+                catch (final NumberFormatException ignore) {}
+            }
+            
+            return DataResult.error(() -> "Not a generator expression");
+        });
+        
+        final YamlTag<Integer> size_tag = YamlTag.create("size", Integer.class);
+        final ITagCodec.TInt   sizer    = (input ->
+        {
+            if (input instanceof MappingNode mnode)
+            {
+                return DataResult.success(mnode.getValue().size());
+            }
+            
+            if (input instanceof SequenceNode snode)
+            {
+                return DataResult.success(snode.getValue().size());
+            }
+            
+            return DataResult.error(() -> "Not a collection type");
+        });
+        
+        final YamlOps ops = YamlOps.createWithTags(
+            new YamlOps.Parser<>(invert_tag,   inverter),
+            new YamlOps.Parser<>(generate_tag, generator),
+            new YamlOps.Parser<>(size_tag,     sizer)
+        );
+        
+        final IDynamicOpsSerialiser<Node> serialiser = DynamicOpsSerialisers.get(ops).orElseThrow();
+        
+        // parse test
+        final DataResult<CustomTagTest> res = serialiser.parseString(document, CustomTagTest.CODEC);
+        
+        if (res.isError())
+        {
+            System.out.println(res.error().orElseThrow().message());
+        }
+        
+        final Consumer<CustomTagTest> data_test = (doc ->
+        {
+            Assertions.assertFalse(doc.inverted);
+            
+            final List<Integer> results = List.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+            Assertions.assertIterableEquals(results, doc.generated);
+            Assertions.assertEquals(5, doc.mapSizeTest);
+            Assertions.assertEquals(5, doc.seqSizeTest);
+        });
+        
+        Assertions.assertTrue(res.isSuccess());
+        data_test.accept(res.getOrThrow());
+        
+        // conversion test
+        final DataResult<CustomTagTest> json_res = serialiser.deserialiseString(document)
+            .map(input -> ops.convertTo(JsonOps.INSTANCE, input))
+            .flatMap(input -> CustomTagTest.CODEC.parse(JsonOps.INSTANCE, input));
+        
+        if (json_res.isError())
+        {
+            System.out.println(json_res.error().orElseThrow().message());
+        }
+        
+        Assertions.assertTrue(json_res.isSuccess());
+        data_test.accept(json_res.getOrThrow());
+        
+        @Language("YAML")
+        final String invalid_map = """
+            map: !!int
+              hello: key
+              test: 2
+            
+            int: !!map 3
+            """;
+        
+        final DataResult<Node> failure = serialiser.deserialiseString(invalid_map);
+        Assertions.assertTrue(failure.isSuccess());
+        
+        final Node node = failure.getOrThrow();
+        
+        Assertions.assertThrows(UnsupportedOperationException.class, (() ->
+        {
+            final JsonElement converted = ops.convertTo(JsonOps.INSTANCE, ops.get(node, "map").getOrThrow());
+        }));
+        
+        Assertions.assertThrows(UnsupportedOperationException.class, (() ->
+        {
+            final JsonElement converted = ops.convertTo(JsonOps.INSTANCE, ops.get(node, "int").getOrThrow());
+        }));
     }
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,10 +35,9 @@
  */
 package xyz.lumian.novia.api.core;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.minecraft.server.MinecraftServer;
 import org.jspecify.annotations.Nullable;
+import xyz.lumian.novia.api.platform.Environment;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
 
 import java.nio.file.Path;
@@ -49,7 +48,7 @@ import java.nio.file.Path;
 /// The environment handler base class for the client and server.
 public abstract class BaseEnvironmentHandler
 {
-    //******************************************************************************************************************
+    //==================================================================================================================
     protected abstract void initServer(@Nullable MinecraftServer server);
     protected abstract void shutdownServer(@Nullable MinecraftServer server);
 
@@ -68,8 +67,8 @@ public abstract class BaseEnvironmentHandler
     public abstract Path getDataFolder();
 
     /// Gets the physical environment type the mod is currently running on.
-    /// @return The [EnvType]
-    public EnvType getPhysicalSide() { return FabricLoaderImpl.INSTANCE.getEnvironmentType(); }
+    /// @return The [Environment]
+    public abstract Environment getPhysicalSide();
     
     //==================================================================================================================
     /// Determines whether the current thread is the client render thread (not main thread).
@@ -81,7 +80,11 @@ public abstract class BaseEnvironmentHandler
     /// This will always be false when not in-game.
     /// @return `true` if the current thread is the server thread
     public boolean isServerThread() { return (this.getServer() != null && this.getServer().isSameThread()); }
-
+    
+    /// Determines whether the game is currently in a play session.
+    /// @return `true` if currently in game or if on a dedicated server, `false` if in the main menu
+    public abstract boolean isInGame();
+    
     //==================================================================================================================
     /// Tries to guess the logical side based on the current thread being operated on.
     /// This might not be accurate enough, thus should be avoided when possible and only used as a last resort.

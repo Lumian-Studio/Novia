@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,26 +35,26 @@
  */
 package xyz.lumian.novia.api.config.client.document;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.mojang.serialization.*;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.network.chat.Component;
-import net.minecraft.util.ExtraCodecs;
 import org.jetbrains.annotations.Nullable;
-import xyz.lumian.novia.api.config.client.gui.schema.IComponentFactory;
+import xyz.lumian.novia.api.config.client.gui.property.IComponentFactory;
 import xyz.lumian.novia.api.core.Novia;
 import xyz.lumian.novia.api.core.serialisation.Value;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 
 
 //**********************************************************************************************************************
 public record ComponentStyle(
-    Optional<String>      variant,
-    Map<Value, Component> labels,
-    Map<String, Object>   properties
+    Optional<String>               variant,
+    ImmutableList<LabelDefinition> labels,
+    ImmutableMap<String, Value>    properties
 )
 {
     //******************************************************************************************************************
@@ -62,8 +62,7 @@ public record ComponentStyle(
     public interface Variant
     {
         //**************************************************************************************************************
-        static Variant create(final String defaultId, final Supplier<IComponentFactory<?>> defaultGenerator
-        )
+        static Variant create(final String defaultId, final Supplier<IComponentFactory<?>> defaultGenerator)
         {
             Objects.requireNonNull(defaultId,        "default id must not be null");
             Objects.requireNonNull(defaultGenerator, "default generator must not be null");
@@ -108,37 +107,38 @@ public record ComponentStyle(
     }
     
     //******************************************************************************************************************
-    public static final Codec<ComponentStyle> CODEC = RecordCodecBuilder.create(instance -> instance
+    public static Codec<ComponentStyle> CODEC = RecordCodecBuilder.create(i -> i
         .group(
             Codec.STRING
                 .optionalFieldOf("variant")
                 .forGetter(ComponentStyle::variant),
-            LabelDefinition.CODEC
-                .optionalFieldOf("labels", ImmutableMap.of())
+            LabelDefinition.CODEC.listOf()
+                .xmap(ImmutableList::copyOf, Function.identity())
+                .optionalFieldOf("labels", ImmutableList.of())
                 .forGetter(ComponentStyle::labels),
-            Codec.unboundedMap(Codec.STRING, ExtraCodecs.JAVA)
-                .optionalFieldOf("properties", Map.of())
+            Codec.unboundedMap(Codec.STRING, Value.CODEC)
+                .xmap(ImmutableMap::copyOf, Function.identity())
+                .optionalFieldOf("properties", ImmutableMap.of())
                 .forGetter(ComponentStyle::properties))
-        .apply(instance, ComponentStyle::new));
-    
-    public static final ComponentStyle EMPTY = new ComponentStyle(Optional.empty(), Map.of(), Map.of());
+        .apply(i, ComponentStyle::new));
     
     //******************************************************************************************************************
-    public <T> Optional<T> getProperty(final String name, final Class<T> type)
+    public Optional<Value> getProperty(final String name, final Value.Type type)
     {
-        if (!this.properties.containsKey(name))
+        final Value value = this.properties.get(name);
+        
+        if (value == null)
         {
             return Optional.empty();
         }
         
-        final Object value = this.properties.get(name);
-
-        if (!type.isInstance(value))
+        if (!value.is(type))
         {
-            Novia.LOGGER.debug("Invalid type {} for config screen style property '{}'", type.getSimpleName(), name);
+            Novia.LOGGER.debug("Invalid type {} for config screen style property, expected a '{}' property",
+                               type.getSerializedName(), name);
             return Optional.empty();
         }
         
-        return Optional.of(type.cast(value));
+        return Optional.of(value);
     }
 }

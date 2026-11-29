@@ -1,36 +1,22 @@
 {
     "schemaVersion": 1,
-    "id": "novia-core-api",
+    "id": "novia_core_api",
     "version": "${version}",
     "name": "${name}",
     "description": "Core module for Novia API.",
     "authors": [ "LumiaLights" ],
     "contact": {
-        "homepage": "https://lumialights.xyz/",
-        "sources": "https://github.com/LumiaLights/NoviaAPI",
-        "issues": "https://github.com/LumiaLights/NoviaAPI/issues"
+        "homepage": "https://lumian.xyz/",
+        "sources": "https://github.com/Lumian-Studio/Novia",
+        "issues": "https://github.com/Lumian-Studio/Novia/issues"
     },
     "license": "MIT",
-    "icon": "assets/novia-core-api/icon.png",
+    "icon": "assets/novia_core_api/icon.png",
     "environment": "*",
     "entrypoints": {
-        "main": [
-            "xyz.lumian.novia.api.core.Novia"
-        ],
-        "client": [
-            "xyz.lumian.novia.api.core.client.NoviaClientHandler"
-        ],
-        "server": [
-            "xyz.lumian.novia.api.core.NoviaServerHandler"
-        ]
+        "main": [ "xyz.lumian.novia.api.core.Novia" ]
     },
-    "mixins": [
-        "novia-core-api.mixins.json",
-        {
-            "config": "novia-core-api.client.mixins.json",
-            "environment": "client"
-        }
-    ],
+    "mixins": [ "novia-core-api.mixins.json" ],
     "depends": {
         "fabricloader": "${fabric_loader_version}",
         "java": "${java_version}",

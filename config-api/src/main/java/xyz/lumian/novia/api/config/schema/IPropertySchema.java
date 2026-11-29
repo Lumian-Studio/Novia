@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -37,30 +37,27 @@ package xyz.lumian.novia.api.config.schema;
 
 import com.mojang.serialization.*;
 
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 
 //**********************************************************************************************************************
 /// Provides the interface for config property schemata.
 @FunctionalInterface
 public interface IPropertySchema<T>
+    extends Function<T, DataResult<T>>
 {
     //******************************************************************************************************************
-    default IPropertySchemaWithType<T> asTyped(final Class<T> type)
+    @Override default DataResult<T> apply(final T value) { return this.validateValue(value); }
+    
+    default DataResult<T> compileError(final T value, final Supplier<String> reason)
     {
-        return new IPropertySchemaWithType<>()
-        {
-            //**********************************************************************************************************
-            @Override public Class<T> getTypeClass() { return type; }
-            
-            //==========================================================================================================
-            @Override
-            public DataResult<T> validateValue(final T value)
-            {
-                return IPropertySchema.this.validateValue(value);
-            }
-        };
+        return DataResult.error(() -> "Input '%s' did not match schema {%s}: %s"
+            .formatted(value, this.asString(), reason.get()));
     }
     
-    //******************************************************************************************************************
+    default String asString() { return this.toString(); }
+    
+    //==================================================================================================================
     DataResult<T> validateValue(T value);
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -45,8 +45,10 @@ import xyz.lumian.novia.api.config.ConfigManager;
 import xyz.lumian.novia.api.config.PropertyId;
 import xyz.lumian.novia.api.config.client.ConfigApiLangClient;
 import xyz.lumian.novia.api.config.client.document.ScreenDocument;
+import xyz.lumian.novia.api.config.client.gui.property.IPropertyComponent;
+import xyz.lumian.novia.api.config.client.gui.property.definition.StringPropertyComponent;
 import xyz.lumian.novia.api.config.property.Property;
-import xyz.lumian.novia.api.config.provider.BaseNetworkProvider;
+import xyz.lumian.novia.api.config.provider.BaseSharedProvider;
 import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.core.serialisation.Value;
 import xyz.lumian.novia.api.core.util.Colour;
@@ -71,6 +73,11 @@ public class ConfigScreen
     extends GuiScreen
 {
     //******************************************************************************************************************
+    public static final List<IPropertyComponent<?>> PROPERTY_COMPONENTS = List.of(
+        new StringPropertyComponent()
+    );
+    
+    //------------------------------------------------------------------------------------------------------------------
     private static final Identifier TEXTURE_UNCATEGORISED = ConfigApiIds.of("category/uncategorised");
     private static final Identifier TEXTURE_CATEGORISED   = ConfigApiIds.of("category/categorised");
 
@@ -241,8 +248,8 @@ public class ConfigScreen
             return;
         }
         
-        final IConfigProvider<?> provider = Objects.requireNonNull(ConfigManager.REGISTRY.get(id.providerId()));
-        final Property           property = this.getProperty(id.pointer(), provider);
+        final IConfigProvider<?> provider = Objects.requireNonNull(ConfigManager.REGISTRY.getProvider(id.providerId()));
+        final Property<?>        property = this.getProperty(id.pointer(), provider);
         
         if (property.getValue().equals(value))
         {
@@ -254,9 +261,9 @@ public class ConfigScreen
         }
     }
     
-    private <Container> Property getProperty(final JsonPointer pointer, final IConfigProvider<Container> provider)
+    private <Container> Property<?> getProperty(final JsonPointer pointer, final IConfigProvider<Container> provider)
     {
-        final Container container = (provider instanceof BaseNetworkProvider<Container> bnp
+        final Container container = (provider instanceof BaseSharedProvider<Container> bnp
             ? bnp.getClientContainer()
             : provider.getManagedContainer());
         return provider.getSpec().flatPropertySpecs().get(pointer).get(Objects.requireNonNull(container));

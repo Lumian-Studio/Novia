@@ -1,15 +1,15 @@
 {
     "schemaVersion": 1,
-    "id": "novia-config-api",
+    "id": "novia_config_api",
     "version": "${version}",
     "name": "${name}",
     "description": "A Novia module for building elaborate configuration systems.",
     "authors": [ "LumiaLights" ],
-    "icon": "assets/novia-config-api/icon.png",
+    "icon": "assets/novia_config_api/icon.png",
     "contact": {
-        "homepage": "https://lumialights.xyz/",
-        "sources": "https://github.com/LumiaLights/Novia",
-        "issues": "https://github.com/LumiaLights/Novia/issues"
+        "homepage": "https://lumian.xyz/",
+        "sources": "https://github.com/Lumian-Studio/Novia",
+        "issues": "https://github.com/Lumian-Studio/Novia/issues"
     },
     "license": "MIT",
     "environment": "*",
@@ -41,6 +41,7 @@
         "fabricloader": "${fabric_loader_version}",
         "java": "${java_version}",
         "minecraft": "${minecraft_version}",
-        "novia-core-api": "*"
+        "novia_core_api": "${novia_core_version}",
+        "novia_gui_api":  "${novia_gui_version}"
     }
 }

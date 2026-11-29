@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,10 +35,8 @@
  */
 package xyz.lumian.novia.api.config.property;
 
-import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.DynamicOps;
 import org.jetbrains.annotations.Nullable;
 import xyz.lumian.novia.api.config.IPropertyChangeHandler;
 import xyz.lumian.novia.api.config.property.impl.IPropertyConfigHandler;
@@ -47,7 +45,8 @@ import xyz.lumian.novia.api.config.PropertyValidationException;
 
 import xyz.lumian.novia.api.config.LockedPropertyChangeException;
 import xyz.lumian.novia.api.core.serialisation.Value;
-import xyz.lumian.novia.api.core.serialisation.codec.NoviaCodecs;
+import xyz.lumian.novia.api.core.serialisation.ValueOps;
+import xyz.lumian.novia.api.core.util.freezable.FreezableObject;
 
 import java.util.*;
 
@@ -60,126 +59,126 @@ import java.util.*;
 public class Property<T>
 {
     //******************************************************************************************************************
-    /// Creates a new map property.
-    /// @param map        The [Map] to initialise this property with
-    /// @param keyCodec   The codec of the keys in the map
-    /// @param valueCodec The codec of the values in the map
-    /// @return The new [Property]
-    public static <K, V> Property<Map<K, V>> map(final Map<K, V> map, final Codec<K> keyCodec,
-                                                 final Codec<V> valueCodec)
-    {
-        return new Property<>(map, Codec.unboundedMap(keyCodec, valueCodec));
-    }
-
-    /// Creates a new list property.
-    /// @param value      The [List] to initialise this property with
-    /// @param valueCodec The value codec of the list
-    /// @return The new [Property]
-    public static <T> Property<List<T>> list(final List<T> value, final Codec<T> valueCodec)
-    {
-        return new Property<>(value, valueCodec.listOf());
-    }
-
-    /// Creates a new [String] property.
-    /// @param value The string to initialise this property with
-    /// @return The new [Property]
-    public static Property<String> string(final String value) { return new Property<>(value, Codec.STRING); }
-
-    /// Creates a new [List] property.
-    /// @param value The number to initialise this property with
-    /// @return The new [Property]
-    public static Property<Number> number(final Number value) { return new Property<>(value, NoviaCodecs.NUMBER); }
-
-    /// Creates a new [Boolean] property.
-    /// @param value The boolean value to initialise this property with
-    /// @return The new [Property]
-    public static Property<Boolean> bool(final Boolean value) { return new Property<>(value, Codec.BOOL); }
-
-    /// Creates a new enum property with the enum names being case-insensitive by default.
-    /// @param value      The enum constant to initialise this property with
-    /// @param clazz      The enum class
-    /// @param ignoreCase Whether the serialised representation doesn't care about case-sensitivity
-    /// @return The new [Property]
-    public static <E extends Enum<E>> Property<E> enumeration(final E value, final Class<E> clazz,
-                                                              final boolean ignoreCase)
-    {
-        return new Property<>(value, NoviaCodecs.namedEnum(clazz, ignoreCase));
-    }
-    
-    public static Property<Value> var(final Value value) { return new Property<>(value, Value.CODEC); }
-    
-    @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
-    public static <T> Property<Optional<T>> optional(final Optional<T> defaultValue, final Codec<T> valueCodec)
-    {
-        return new Property<>(defaultValue, new Codec<>()
-        {
-            @Override
-            public <U> DataResult<Pair<Optional<T>, U>> decode(final DynamicOps<U> ops, final U input)
-            {
-                if (input.equals(ops.empty()))
-                {
-                    return DataResult.success(Pair.of(Optional.empty(), input));
-                }
-                
-                return valueCodec.decode(ops, input)
-                    .map(p -> p.mapFirst(Optional::of));
-            }
-            
-            @Override
-            public <U> DataResult<U> encode(final Optional<T> input, final DynamicOps<U> ops, final U prefix)
-            {
-                return input
-                    .map(val -> valueCodec.encode(val, ops, prefix))
-                    .orElseGet(() -> DataResult.success(ops.empty()));
-            }
-        });
-    }
-
-    //******************************************************************************************************************
-    private final T                              defaultValue;
-    private final Set<IPropertyChangeHandler<T>> handlers = new HashSet<>();
-    private final Codec<T>                       codec;
-    
-    @Nullable
-    private PropertySpec<T, ?> spec = null;
+    private final T                                            defaultValue;
+    private final Set<IPropertyChangeHandler<T>>               handlers = new HashSet<>();
+    private final FreezableObject.Deferred<PropertySpec<T, ?>> spec     = new FreezableObject.Deferred<>();
     
     @Nullable
     private IPropertyConfigHandler handler = null;
     
-    @Nullable
-    private T override = null;
-    
     private T value;
     
+    @Nullable
+    private Value cached;
+    
     //******************************************************************************************************************
-    public Property(final T value, final Codec<T> codec)
+    public Property(final T value)
     {
         this.defaultValue = value;
         this.value        = value;
-        this.codec        = codec;
     }
 
     //==================================================================================================================
-    void bind(final PropertySpec<T, ?> spec, final @Nullable IPropertyConfigHandler handler)
+    void bindSpecification(final PropertySpec<T, ?> spec)
     {
-        this.spec    = spec;
+        if (this.spec.isSet())
+        {
+            throw new IllegalStateException("property has already been bound");
+        }
+        
+        this.spec.set(spec);
+    }
+    
+    void attachHandler(final IPropertyConfigHandler handler)
+    {
+        if (this.handler != null)
+        {
+            throw new IllegalStateException("the handler has already been attached");
+        }
+        
         this.handler = handler;
+        this.cached  = this.spec.get().codec().encodeStart(ValueOps.INSTANCE, this.value).getOrThrow();
     }
 
     //==================================================================================================================
     /// Gets the value that this property is currently managing.
+    ///
+    /// Do note that, if the value returned is a mutable object, and this mutable object is modified, the config
+    /// provider cannot synchronise to the client, as it does not know this property has been modified. For this reason,
+    /// any modifications to the value of this property should always be done via passing a copy of this object to
+    /// [#setValue(Object)] (e.g. maps or lists should first be copied before passing this property a new value).
+    ///
     /// @return The managed property value
-    public T getValue() { return (this.override != null ? this.override : this.value); }
+    public T getValue() { return this.value; }
+    
+    /// Gets this property's cached [Value] object.
+    /// @return The cached [Value],s or `null` if the property is either not bound or not synchronised
+    public Optional<Value> getCached() { return Optional.ofNullable(this.cached); }
     
     /// Gets the property's attached [PropertySpec].
     /// @return The property specification, or null if the property has not been bound to a specification
-    public @Nullable PropertySpec<T, ?> getSpec() { return this.spec; }
+    public PropertySpec<T, ?> getSpec() { return this.spec.get(); }
 
     /// Gets the specified default value for this property.
     /// @return The value
     public T getDefaultValue() { return this.defaultValue; }
     
-    public Codec<T> getCodec() { return this.codec; }
+    /// Gets the class object of the property's stored content.
+    /// @return The property's content [Class]
+    @SuppressWarnings("unchecked")
+    public Class<T> getType() { return (Class<T>) this.value.getClass(); }
+    
+    //==================================================================================================================
+    /// Copies the current property's value to `copyTo`.
+    ///
+    /// This won't be a cheap operation, as property values are mutable and need to first be encoded and decoded to
+    /// truly create a copy of its value.
+    ///
+    /// Also do note that if this property is currently not bound to a provider, it cannot be cloned from; as there
+    /// is yet no specification
+    ///
+    /// @param copyTo The [Property] to copy this property's value to
+    public void copyTo(final Property<T> copyTo)
+        throws PropertyValidationException
+    {
+        if (copyTo == this || copyTo.value.equals(this.value))
+        {
+            return;
+        }
+        
+        final T old_value = copyTo.value;
+        
+        if (!copyTo.spec.equals(this.spec))
+        {
+            copyTo.getSpec().tryValidate(this.value);
+        }
+        
+        final Codec<T> codec = this.getSpec().codec();
+        
+        if (this.cached != null)
+        {
+            copyTo.value = codec.parse(ValueOps.INSTANCE, this.cached).getOrThrow();
+            
+            if (copyTo.handler != null)
+            {
+                copyTo.cached = this.cached;
+                copyTo.notifyServer();
+            }
+        }
+        else
+        {
+            final Value pre_temp = codec.encodeStart(ValueOps.INSTANCE, this.value).getOrThrow();
+            copyTo.value = codec.parse(ValueOps.INSTANCE, pre_temp).getOrThrow();
+            
+            if (copyTo.handler != null)
+            {
+                copyTo.cached = pre_temp;
+                copyTo.notifyServer();
+            }
+        }
+        
+        this.notifyHandlers(old_value);
+    }
     
     //==================================================================================================================
     /// Sets the value of this property without validating the new value.
@@ -199,12 +198,11 @@ public class Property<T>
     /// @throws LockedPropertyChangeException If the property is part of a client container of a mutual configuration
     public void setValueUnchecked(final T newValue)
     {
-        if (newValue.equals(this.value))
+        try
         {
-            return;
+            this.setValueImpl(newValue, false, true, true);
         }
-        
-        this.setValueImpl(newValue);
+        catch (PropertyValidationException _) {}
     }
 
     /// Sets the value of this property.
@@ -223,17 +221,7 @@ public class Property<T>
     public void setValue(final T newValue)
         throws PropertyValidationException
     {
-        if (newValue.equals(this.value))
-        {
-            return;
-        }
-        
-        if (this.getSpec() != null)
-        {
-            this.getSpec().validate(this.value);
-        }
-        
-        this.setValueImpl(newValue);
+        this.setValueImpl(newValue, true, true, true);
     }
 
     /// Resets the value of this property to its default. If the default is different to the current,
@@ -249,29 +237,107 @@ public class Property<T>
     public void reset() { this.setValueUnchecked(this.defaultValue); }
     
     //------------------------------------------------------------------------------------------------------------------
-    void setOverride(final @Nullable T override)
+    void setCached(final Value newValue, final boolean validate, final boolean shouldSync, final boolean notify)
+        throws PropertyValidationException
     {
-        final T old_value = this.getValue();
-        this.override = override;
-        
-        if (!old_value.equals(this.getValue()))
+        if (this.handler == null)
         {
-            this.handlers.forEach(handler -> handler.propertyChanged(this, old_value));
+            throw new IllegalStateException("trying to modify non-synchronised property");
+        }
+        
+        if (newValue.equals(this.cached))
+        {
+            return;
+        }
+        
+        final PropertySpec<T, ?> spec = this.spec.get();
+        
+        @SuppressWarnings("unchecked")
+        final DataResult<T> new_value_res = (this.value instanceof Value
+            ? DataResult.success((T) newValue)
+            : spec.codec().parse(ValueOps.INSTANCE, newValue));
+        
+        if (new_value_res.isError())
+        {
+            throw new IllegalStateException("decoding of property '%s' failed for value '%s': %s".formatted(
+                spec.pointer(), new_value_res.getOrThrow(), new_value_res.error().orElseThrow().message()));
+        }
+        
+        final T new_value_decoded = new_value_res.getOrThrow();
+        
+        if (validate)
+        {
+            spec.tryValidate(new_value_decoded);
+        }
+        
+        final T old_value = this.value;
+        this.value  = new_value_decoded;
+        this.cached = newValue;
+        
+        if (shouldSync)
+        {
+            this.notifyServer();
+        }
+        
+        if (notify)
+        {
+            this.notifyHandlers(old_value);
         }
     }
     
-    //------------------------------------------------------------------------------------------------------------------
-    private void setValueImpl(final T value)
+    void setValueImpl(final T newValue, final boolean validate, final boolean shouldSync, final boolean notify)
+        throws PropertyValidationException
     {
-        final T old_value = this.value;
-        this.value = value;
-        
-        Objects.requireNonNull(this.handler).notify(this, this.value);
-        
-        if (this.override == null)
+        if (this.value.equals(newValue))
         {
-            this.handlers.forEach(handler -> handler.propertyChanged(this, old_value));
+            return;
         }
+        
+        final PropertySpec<T, ?> spec = this.spec.get();
+        
+        if (validate)
+        {
+            spec.tryValidate(newValue);
+        }
+        
+        final T old_value = this.value;
+        this.value = newValue;
+        
+        if (this.handler != null)
+        {
+            final DataResult<Value> new_value_res = (newValue instanceof Value new_value_value
+                ? DataResult.success(new_value_value)
+                : spec.codec().encodeStart(ValueOps.INSTANCE, newValue));
+        
+            if (new_value_res.isError())
+            {
+                throw new IllegalStateException("encoding of property '%s' failed for value '%s': %s".formatted(
+                    spec.pointer(), new_value_res.getOrThrow(), new_value_res.error().orElseThrow().message()));
+            }
+            
+            this.cached = new_value_res.getOrThrow();
+        
+            if (shouldSync)
+            {
+                this.notifyServer();
+            }
+        }
+        
+        if (notify)
+        {
+            this.notifyHandlers(old_value);
+        }
+    }
+    
+    //==================================================================================================================
+    private void notifyServer()
+    {
+        Objects.requireNonNull(this.handler).notify(this, this.cached);
+    }
+    
+    private void notifyHandlers(final T oldValue)
+    {
+        this.handlers.forEach(handler -> handler.propertyChanged(this, oldValue));
     }
     
     //==================================================================================================================

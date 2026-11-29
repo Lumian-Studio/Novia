@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,75 +36,48 @@
 package xyz.lumian.novia.api.config.spec.builder;
 
 import net.minecraft.resources.Identifier;
-import xyz.lumian.novia.api.config.property.Property;
 import xyz.lumian.novia.api.config.spec.ConfigSpec;
 import xyz.lumian.novia.api.config.spec.GroupSpec;
 import xyz.lumian.novia.api.config.spec.PropertySpecMap;
 import xyz.lumian.novia.api.core.util.JsonPointer;
 
-import java.util.function.Function;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 
 
 
 //**********************************************************************************************************************
 public class ConfigSpecBuilder<Container>
-    extends GroupBuilder<Container>
 {
     //******************************************************************************************************************
-    private final Class<Container> containerClass;
-    private final Identifier       specId;
+    public static <Container> ConfigSpecBuilder<Container> create(final Class<Container> containerClass,
+                                                                  final Consumer<GroupBuilder<Container>> rootBuilder)
+    {
+        final ConfigSpecBuilder<Container> builder = new ConfigSpecBuilder<>(containerClass);
+        rootBuilder.accept(builder.rootBuilder);
+        return builder;
+    }
     
     //******************************************************************************************************************
-    public ConfigSpecBuilder(final Identifier specId, final Class<Container> containerClass)
+    private final PropertySpecMap<Container> flatSpecs = new PropertySpecMap<>();
+    private final GroupBuilder<Container>    rootBuilder;
+    private final Class<Container>           containerClass;
+    
+    //******************************************************************************************************************
+    ConfigSpecBuilder(final Class<Container> containerClass)
     {
-        super(new PropertySpecMap<>(), ConfigSpec.SCHEMA_STORE.loadAndGetSchema(specId));
-        
-        this.specId         = specId;
+        this.rootBuilder    = new GroupBuilder<>(this.flatSpecs, false, true);
         this.containerClass = containerClass;
-    }
-    
-    public ConfigSpecBuilder(final String modId, final Class<Container> containerClass)
-    {
-        this(Identifier.fromNamespaceAndPath(modId, containerClass.getSimpleName().toLowerCase()), containerClass);
-    }
-
-    //==================================================================================================================
-    @Override
-    public ConfigSpecBuilder<Container> withGroup(final String                                 name,
-                                                  final UnaryOperator<GroupBuilder<Container>> builder)
-    {
-        super.withGroup(name, builder);
-        return this;
-    }
-    
-    @Override
-    public <T> ConfigSpecBuilder<Container> withProperty(final String                           name,
-                                                         final Function<Container, Property<T>> getter)
-    {
-        super.withProperty(name, getter);
-        return this;
-    }
-    
-    @Override
-    public <T> GroupBuilder<Container> withProperty(
-        final String                                                                 name,
-        final Function<Container, Property<T>>                                       getter,
-        final Function<PropertyBuilder<T, Container>, PropertyBuilder<T, Container>> builder
-    )
-    {
-        super.withProperty(name, getter, builder);
-        return this;
     }
     
     //==================================================================================================================
     /// Builds a new configuration specification with the given language backend.
+    /// @param id        The [Identifier] of the specification
     /// @param generator The generator function needed to construct new container instances
     /// @return The built configuration specification
-    public ConfigSpec<Container> build(final Supplier<Container> generator)
+    public ConfigSpec<Container> build(final Identifier id, final Supplier<Container> generator)
     {
-        final GroupSpec<Container> root_group = super.build(JsonPointer.ROOT);
-        return new ConfigSpec<>(this.flatSpecs, root_group, this.containerClass, this.specId, generator);
+        final GroupSpec<Container> root_group = this.rootBuilder.build(JsonPointer.ROOT);
+        return new ConfigSpec<>(this.flatSpecs, root_group, id, generator, this.containerClass);
     }
 }

@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,8 +35,6 @@
  */
 package xyz.lumian.novia.api.config.client.document;
 
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.network.chat.Component;
@@ -51,33 +49,13 @@ import java.util.*;
 public record LabelDefinition(Value value, Component label)
 {
     //******************************************************************************************************************
-    public static final Codec<Map<Value, Component>> CODEC;
-    
-    //------------------------------------------------------------------------------------------------------------------
-    private static final Codec<LabelDefinition> STRUCT_CODEC;
-    
-    //==================================================================================================================
-    static
-    {
-        STRUCT_CODEC = RecordCodecBuilder.create(instance -> instance
-            .group(
-                Value.CODEC
-                    .fieldOf("value")
-                    .forGetter(LabelDefinition::value),
-                ComponentSerialization.CODEC
-                    .fieldOf("label")
-                    .forGetter(LabelDefinition::label))
-            .apply(instance, LabelDefinition::new));
-        
-        CODEC = STRUCT_CODEC
-            .listOf()
-            .xmap(
-                (l -> l
-                    .stream()
-                    .collect(ImmutableMap.toImmutableMap(LabelDefinition::value, LabelDefinition::label))),
-                (m -> m.entrySet()
-                    .stream()
-                    .map(e -> new LabelDefinition(e.getKey(), e.getValue()))
-                    .collect(ImmutableList.toImmutableList())));
-    }
+    public static Codec<LabelDefinition> CODEC = RecordCodecBuilder.create(i -> i
+        .group(
+            Value.CODEC
+                .fieldOf("value")
+                .forGetter(LabelDefinition::value),
+            ComponentSerialization.CODEC
+                .fieldOf("label")
+                .forGetter(LabelDefinition::label))
+        .apply(i, LabelDefinition::new));
 }

@@ -1,0 +1,232 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+    id 'com.github.gmazzo.buildconfig'
+    id 'idea'
+    id 'novia.repositories'
+}
+
+layout.buildDirectory.set(file("build/neoforge"))
+
+abstract class PlatformToolsNeo {
+    /// Adds an api dependency to the project
+    void addFeature(proj, lib)
+    {
+        final def loader = proj.loader_name;
+        proj.dependencies {
+            final module = ":${lib.get().name}-${loader}"
+            api project(module)
+        }
+    }
+
+    void accessor(proj, fileName)
+    {
+        proj.neoForge {
+            accessTransformers {
+                publish proj.file("src/main/resources/META-INF/${fileName}.cfg")
+            }
+        }
+    }
+}
+
+extensions.create('novia', PlatformToolsNeo)
+
+group = 'xyz.lumian.novia.api'
+
+def module_id   = ""
+def module_name = ""
+
+if (project.hasProperty('module_id'))
+{
+    if (!project.hasProperty('module_name'))
+    {
+        throw new InvalidUserCodeException("gradle name is not defined for project '${rootProject.name}'")
+    }
+
+    module_id   = "novia-${project.module_id}"
+    module_name = "Novia ${project.module_name}"
+    version     = features[project.module_id].get().version
+
+    if (project.module_id != "test")
+    {
+        module_id   += "-api"
+        module_name += " API"
+    }
+}
+else
+{
+    module_id   = project.mod_id
+    module_name = project.mod_name
+    version     = features.versions.novia.get()
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+sourceSets {
+    main {
+        resources {
+            srcDir('src/generated/resources')
+
+            exclude("**/*.bbmodel")
+            exclude("src/generated/**/.cache")
+        }
+
+        java {
+            srcDir('src/main/neoforge')
+        }
+    }
+
+    client {
+        java {
+            srcDir('src/client/neoforge')
+
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        }
+    }
+}
+
+configurations {
+    nestedJars {
+        extendsFrom jarJar
+        transitive = false
+    }
+
+    clientImplementation {
+        extendsFrom implementation
+        transitive = false
+    }
+}
+
+dependencies {
+    if (project.devauth.toBoolean())
+    {
+        runtimeOnly platform.devauth
+    }
+
+    testImplementation platform.junit.jupiter
+    testRuntimeOnly    platform.junit.platform
+}
+
+base { archivesName = "${module_id}-neoforge" }
+
+final def java_version = libs.versions.java.get().toInteger()
+java.toolchain.languageVersion = JavaLanguageVersion.of(java_version)
+
+neoForge {
+    version = platform.versions.loader.get()
+
+    if (project.is_source.toBoolean())
+    {
+        addModdingDependenciesTo sourceSets.client
+
+        mods {
+            "${module_id}" {
+                sourceSet(sourceSets.main)
+                sourceSet(sourceSets.client)
+            }
+        }
+
+        unitTest {
+            enable()
+            testedMod = mods.getByName(module_id)
+        }
+    }
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', module_id
+            sourceSet = sourceSets.client
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', module_id
+        }
+
+        gameTestServer {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', module_id
+        }
+
+        data {
+            clientData()
+            programArguments.addAll '--mod', module_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+            gameDirectory = project.file("run/neoforge")
+        }
+    }
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    def mc_version = libs.minecraft.get().version
+    def fl_version = platform.versions.loader.get()
+    var properties = [
+        version:           project.version,
+        id:                module_id.replace("-", "_"),
+        name:              module_name,
+        minecraft_version: mc_version,
+        java_version:      java_version,
+        neo_version:       fl_version
+    ]
+
+    features.bundles.features.get().each { entry ->
+        final name = entry.name.split('-')[1]
+        properties.put("novia_" + name + "_version", entry.version)
+    }
+
+    inputs.properties properties
+
+    expand properties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask             generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
+
+test {
+    useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = java_version
+}
+
+if (!project.is_source.toBoolean())
+{
+    return
+}
+
+if (project.build_define.toBoolean())
+{
+    buildConfig {
+        final def pkg = (project.group + '.' + project.module_id)
+
+        forClass(pkg, (project.module_id.capitalize() + 'Define')) {
+            buildConfigField String.class, 'ID',         module_id.replace("-", "_")
+            buildConfigField String.class, 'NAME',       module_name
+            buildConfigField String.class, 'VERSION',    features.versions.novia.get()
+            buildConfigField String.class, 'MC_VERSION', libs.versions.minecraft.get()
+            buildConfigField String.class, 'PACKAGE',    pkg
+        }
+    }
+}

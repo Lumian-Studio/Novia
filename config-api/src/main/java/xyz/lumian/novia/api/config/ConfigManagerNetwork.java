@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,10 +35,9 @@
  */
 package xyz.lumian.novia.api.config;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
-import xyz.lumian.novia.api.core.util.JsonPointer;
+import xyz.lumian.novia.api.config.provider.BaseSharedProvider;
 
 import java.util.*;
 
@@ -49,7 +48,7 @@ import java.util.*;
 public class ConfigManagerNetwork
 {
     //******************************************************************************************************************
-    public static void sendUpdates(final Identifier id, final List<Pair<JsonPointer, Optional<?>>> updates)
+    public static void sendUpdates(final Identifier id, final List<BaseSharedProvider.SyncValue> updates)
     {
         ConfigManager.getInstance().sendUpdates(id, updates);
     }

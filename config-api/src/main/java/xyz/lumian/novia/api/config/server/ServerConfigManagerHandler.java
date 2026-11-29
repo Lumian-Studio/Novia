@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,7 +36,6 @@
 package xyz.lumian.novia.api.config.server;
 
 import com.google.common.collect.ImmutableMap;
-import com.mojang.datafixers.util.Pair;
 import net.fabricmc.fabric.api.networking.v1.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -45,17 +44,14 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
-import xyz.lumian.novia.api.config.ConfigManager;
-import xyz.lumian.novia.api.config.registry.ProviderOverride;
+import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.config.registry.ConfigRegistry;
 import xyz.lumian.novia.api.config.IConfigHandler;
 import xyz.lumian.novia.api.config.network.payload.ConfigC2SConfigAcknowledgePayload;
 import xyz.lumian.novia.api.config.network.payload.ConfigS2CConfigSyncPayload;
 import xyz.lumian.novia.api.config.network.payload.IPlayS2CUpdateConfigPayload;
-import xyz.lumian.novia.api.config.provider.BaseNetworkProvider;
 import xyz.lumian.novia.api.config.registry.SnapshotCache;
 import xyz.lumian.novia.api.config.server.network.SynchroniseServerConfigurationsTask;
 import xyz.lumian.novia.api.core.Novia;
@@ -74,7 +70,7 @@ public class ServerConfigManagerHandler
     //******************************************************************************************************************
     protected final SnapshotCache rollingCache = new SnapshotCache(new HashMap<>());
     
-    protected Map<Identifier, BaseNetworkProvider<?>> providers = new LinkedHashMap<>();
+    protected Map<Identifier, IConfigProvider<?>> providers = new LinkedHashMap<>();
     
     @Nullable
     protected SnapshotCache originCache = null;
@@ -102,7 +98,7 @@ public class ServerConfigManagerHandler
         
         this.providers = registry.entries().stream()
             .filter(e -> e.getValue().isSynced())
-            .collect(ImmutableMap.toImmutableMap(Map.Entry::getKey, (e -> (BaseNetworkProvider<?>) e.getValue())));
+            .collect(ImmutableMap.toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
         
         if (this.providers.isEmpty())
         {
@@ -114,40 +110,30 @@ public class ServerConfigManagerHandler
     }
 
     @Override
-    public void sendUpdates(final Identifier configId, final List<Pair<JsonPointer, Optional<Value>>> updates)
+    public void sendUpdates(final Identifier configId, final List<IConfigProvider.SyncValue> updates)
     {
         if (this.originCache == null)
         {
             throw new IllegalStateException("cache has not yet been initialised");
         }
         
-        if (updates.isEmpty())
+        final List<IConfigProvider.SyncValue> sync_properties = updates.stream()
+            .filter(IConfigProvider.SyncValue::synchronised)
+            .toList();
+        
+        if (sync_properties.isEmpty())
         {
             return;
         }
         
-        this.updateRollingCache(configId, updates);
-        
-        final MinecraftServer server = Objects.requireNonNull(Novia.getInstance().getServer());
-        this.sendPacket(configId, PlayerLookup.all(server), updates);
-    }
+        this.updateRollingCache(configId, sync_properties);
     
-    @Override
-    public Optional<ProviderOverride> getRegistryOverride(final Identifier providerId)
-    {
-        final MinecraftServer server = Novia.getInstance().getServer();
-        
-        if (server != null)
-        {
-            final Level level = server.overworld();
-            return ConfigManager.REGISTRY.getOverride(level, providerId);
-        }
-        
-        return Optional.empty();
+        final MinecraftServer server = Objects.requireNonNull(Novia.getInstance().getServer());
+        this.sendPacket(configId, PlayerLookup.all(server), sync_properties);
     }
     
     //------------------------------------------------------------------------------------------------------------------
-    protected void updateRollingCache(final Identifier configId, final List<Pair<JsonPointer, Optional<Value>>> updates)
+    protected void updateRollingCache(final Identifier configId, final List<IConfigProvider.SyncValue> updates)
     {
         final SnapshotCache.SnapshotGroup orig_config_cache
             = Objects.requireNonNull(this.originCache).getGroup(configId);
@@ -165,11 +151,10 @@ public class ServerConfigManagerHandler
         
         for (final var update : updates)
         {
-            final Value origin_value = Objects.requireNonNull(orig_config_cache.findSnapshot(update.getFirst()))
-                .value();
+            final JsonPointer pointer       = update.pointer();
+            final Value       origin_value  = Objects.requireNonNull(orig_config_cache.findSnapshot(pointer)).value();
             
-            final Optional<Value> new_value_opt = update.getSecond();
-            final JsonPointer     pointer       = update.getFirst();
+            final Optional<Value> new_value_opt = update.value();
             
             if (new_value_opt.isEmpty() || new_value_opt.orElseThrow().equals(origin_value))
             {
@@ -197,6 +182,7 @@ public class ServerConfigManagerHandler
                     {
                         roll_config_cache.snapshots().set(i, snapshot.withValue(new_value));
                         found = true;
+                        
                         break;
                     }
                 }
@@ -210,8 +196,7 @@ public class ServerConfigManagerHandler
         
         if (roll_config_cache.snapshots().isEmpty() && prev_config_cache != null)
         {
-            final List<SnapshotCache.SnapshotGroup> groups = this.rollingCache
-                .namespaces()
+            final List<SnapshotCache.SnapshotGroup> groups = this.rollingCache.namespaces()
                 .get(configId.getNamespace());
             
             if (groups.size() < 2)
@@ -262,8 +247,7 @@ public class ServerConfigManagerHandler
             {
                 synchronized (this.rollingCache)
                 {
-                    this.rollingCache
-                        .namespaces()
+                    this.rollingCache.namespaces()
                         .computeIfAbsent(configId.getNamespace(), (s -> new ArrayList<>()))
                         .add(roll_config_cache);
                 }
@@ -272,7 +256,7 @@ public class ServerConfigManagerHandler
     }
     
     protected void sendPacket(final Identifier configId, final Collection<ServerPlayer> players,
-                              final List<Pair<JsonPointer, Optional<Value>>> updates)
+                              final List<IConfigProvider.SyncValue> updates)
     {
         CustomPacketPayload payload;
         
@@ -314,8 +298,8 @@ public class ServerConfigManagerHandler
     {
         synchronized (this.rollingCache)
         {
-            final SynchroniseServerConfigurationsTask task = new SynchroniseServerConfigurationsTask(this.rollingCache,
-                                                                                                     this.providers);
+            final SynchroniseServerConfigurationsTask task
+                = new SynchroniseServerConfigurationsTask(this.rollingCache, this.providers);
             task.sendPlayPacket(sender::sendPacket);
         }
     }

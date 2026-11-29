@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,6 +35,7 @@
  */
 package xyz.lumian.novia.api.config.client.gui;
 
+import com.google.common.collect.ImmutableList;
 import com.mojang.datafixers.util.Either;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
@@ -48,7 +49,6 @@ import org.jetbrains.annotations.ApiStatus;
 import xyz.lumian.novia.api.config.ConfigManager;
 import xyz.lumian.novia.api.config.client.document.ScreenDocument;
 import xyz.lumian.novia.api.config.registry.ConfigRegistry;
-import xyz.lumian.novia.api.config.event.ConfigRegistryEvent;
 import xyz.lumian.novia.api.core.Novia;
 import xyz.lumian.novia.api.core.serialisation.dynops.DynamicOpsSerialisers;
 import xyz.lumian.novia.api.core.serialisation.dynops.IDynamicOpsSerialiser;
@@ -98,9 +98,8 @@ public final class ConfigMenuProvider
                 final IDynamicOpsSerialiser<?> serialiser = DynamicOpsSerialisers.get(ScreenDocument.DOCUMENT_OPS)
                     .orElseThrow();
 
-                final DataResult<Either<ScreenDocument, Class<? extends Screen>>> doc_result = serialiser.decode(
-                    input,
-                    codec);
+                final DataResult<Either<ScreenDocument, Class<? extends Screen>>> doc_result = serialiser
+                    .parse(input, codec);
 
                 if (doc_result.isSuccess())
                 {
@@ -152,9 +151,11 @@ public final class ConfigMenuProvider
             });
         }
 
-        return (parent -> new ConfigScreen(parent, modId, new ScreenDocument(List.of(), Optional.empty()),
-                                           new DefaultConfigScreenLookAndFeel())
-            .getMcScreen()
+        return (parent ->
+            new ConfigScreen(
+                parent, modId, new ScreenDocument(ImmutableList.of(), Optional.empty()),
+                new DefaultConfigScreenLookAndFeel()
+            ).getMcScreen()
         );
     }
 
@@ -162,7 +163,10 @@ public final class ConfigMenuProvider
     private final Map<String, ConfigScreenFactory<?>> factories = new HashMap<>();
     
     //******************************************************************************************************************
-    public ConfigMenuProvider() { ConfigRegistryEvent.FREEZING.register(this::initialiseFactories); }
+    public ConfigMenuProvider()
+    {
+        ConfigManager.REGISTRY.configFrozenEvent.subscribe(this::initialiseFactories);
+    }
     
     //==================================================================================================================
     @Override public Map<String, ConfigScreenFactory<?>> getProvidedConfigScreenFactories() { return this.factories; }
@@ -180,11 +184,11 @@ public final class ConfigMenuProvider
             throw new IllegalStateException("Config screen factories were already setup");
         }
         
-        final Codec<Either<ScreenDocument, Class<? extends Screen>>> screen_codec = ScreenDocument.createCodec();
-        
         this.factories.putAll(registry.namespaced().entrySet().stream()
             .flatMap(e -> ConfigMenuProvider.getScreenResource(e.getKey())
-                .map(path -> Pair.of(e.getKey(), ConfigMenuProvider.createFactory(e.getKey(), screen_codec, path)))
+                .map(path -> Pair.of(
+                    e.getKey(),
+                    ConfigMenuProvider.createFactory(e.getKey(), ScreenDocument.CODEC, path)))
                 .stream())
             .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond)));
     }

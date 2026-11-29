@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -141,7 +141,12 @@ public interface ITranslationHolder
     /// Gets the translation key of a mob tag key.
     /// @param tag The [TagKey] to get the translation key for
     /// @return The translation key of the [TagKey]
-    static String of(final TagKey<?> tag) { return tag.getTranslationKey(); }
+    static String of(final TagKey<?> tag)
+    {
+        return Util.makeDescriptionId(
+            Util.makeDescriptionId("tag", tag.registry().identifier()),
+            tag.location());
+    }
     
     //******************************************************************************************************************
     /// {@return the translation key of this translation holder}

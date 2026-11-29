@@ -6,10 +6,24 @@ java      = '25'
 # Plugins
 buildconfig = '6.0.6'
 loom        = '1.15-SNAPSHOT'
+moddev      = '2.0.148'
+
+# Libraries
+snakeyaml   = '3.2'
+tomlj       = '2.2.0'
+manifold-pp = '2026.1.16'
+autoservice = '1.1.1'
+lombok      = '1.18.48'
 
 [plugins]
 buildconfig = { id = 'com.github.gmazzo.buildconfig', version.ref = 'buildconfig' }
 loom        = { id = 'net.fabricmc.fabric-loom',      version.ref = 'loom'        }
+moddev      = { id = 'net.neoforged.moddev',          version.ref = 'moddev'      }
 
 [libraries]
-minecraft = { module = 'com.mojang:minecraft', version.ref = 'minecraft' }
+minecraft   = { module = 'com.mojang:minecraft',                   version.ref = 'minecraft'   }
+snakeyaml   = { module = 'org.snakeyaml:snakeyaml-engine',         version.ref = 'snakeyaml'   }
+tomlj       = { module = 'org.tomlj:tomlj',                        version.ref = 'tomlj'       }
+autoservice = { module = 'com.google.auto.service:auto-service',   version.ref = 'autoservice' }
+manifold-pp = { module = 'systems.manifold:manifold-preprocessor', version.ref = 'manifold-pp' }
+lombok      = { module = 'org.projectlombok:lombok',               version.ref = 'lombok'      }

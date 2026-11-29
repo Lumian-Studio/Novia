@@ -1,0 +1,27 @@
+{
+    "schemaVersion": 1,
+    "id": "novia_platform_api",
+    "version": "${version}",
+    "name": "${name}",
+    "description": "Provides helpful interfaces that help integrating common functions into multiple mod loaders.",
+    "authors": ["LumiaLights"],
+    "contact": {
+        "homepage": "https://lumian.xyz/",
+        "sources": "https://github.com/Lumian-Studio/Novia",
+        "issues": "https://github.com/Lumian-Studio/Novia/issues"
+    },
+    "license": "MIT",
+    "icon": "assets/novia_platform_api/icon.png",
+    "environment": "*",
+    "entrypoints": {
+        "main": [
+            "xyz.lumian.novia.api.platform.fabric.Platform"
+        ]
+    },
+    "mixins": [],
+    "depends": {
+        "fabricloader": "${fabric_loader_version}",
+        "java": "${java_version}",
+        "minecraft": "${minecraft_version}"
+    }
+}

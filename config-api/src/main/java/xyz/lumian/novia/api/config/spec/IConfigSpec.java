@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -37,11 +37,13 @@ package xyz.lumian.novia.api.config.spec;
 
 import xyz.lumian.novia.api.core.util.JsonPointer;
 
+import java.util.Optional;
+
 
 
 //**********************************************************************************************************************
 public sealed interface IConfigSpec<Container>
-    extends ISpecCodec<Container>
+    extends IContainerReader<Container>
     permits
         GroupSpec,
         PropertySpec
@@ -49,6 +51,16 @@ public sealed interface IConfigSpec<Container>
     //******************************************************************************************************************
     /// Gets the JSON pointer object for this specification object.
     /// @return The JSON pointer
-    JsonPointer getPointer();
+    JsonPointer pointer();
     
+    /// Determines whether this property has to be defined upon decoding.
+    ///
+    /// Note, if the property is an [Optional], a required property will become [Optional#empty()], otherwise it will
+    /// trigger an error.
+    ///
+    /// @return `true` if the property has to be defined
+    boolean required();
+    
+    /// {@return the type name of the specification implementation}
+    String name();
 }

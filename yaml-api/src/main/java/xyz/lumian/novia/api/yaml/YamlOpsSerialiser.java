@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,14 +35,18 @@
  */
 package xyz.lumian.novia.api.yaml;
 
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import org.snakeyaml.engine.v2.api.DumpSettings;
 import org.snakeyaml.engine.v2.api.LoadSettings;
+import org.snakeyaml.engine.v2.api.LoadSettingsBuilder;
 import org.snakeyaml.engine.v2.common.FlowStyle;
 import org.snakeyaml.engine.v2.common.ScalarStyle;
 import org.snakeyaml.engine.v2.nodes.Node;
-import xyz.lumian.novia.api.core.serialisation.dynops.ConfigSerialisationException;
 import xyz.lumian.novia.api.core.serialisation.dynops.DynamicOpsSerialisers;
+
+import java.io.InputStream;
+import java.io.OutputStream;
 
 
 
@@ -51,50 +55,57 @@ public class YamlOpsSerialiser
     extends DynamicOpsSerialisers.TextSerialiser<Node>
 {
     //******************************************************************************************************************
-    public static final YamlOpsSerialiser INSTANCE;
+    public static final YamlOpsSerialiser INSTANCE = new YamlOpsSerialiser();
     
     //------------------------------------------------------------------------------------------------------------------
-    private static final LoadSettings LOADER;
-    private static final DumpSettings DUMPER;
+    private static final LoadSettings LOADER = YamlOpsSerialiser.loadBuilder()
+        .build();
+    private static final DumpSettings DUMPER = DumpSettings.builder()
+        .setDefaultFlowStyle(FlowStyle.BLOCK)
+        .setDefaultScalarStyle(ScalarStyle.DOUBLE_QUOTED)
+        .setDereferenceAliases(true)
+        .build();
     
     //==================================================================================================================
     static
     {
-        INSTANCE = new YamlOpsSerialiser();
-        LOADER   = LoadSettings
-            .builder()
-            .build();
-        DUMPER   = DumpSettings
-            .builder()
-            .setDefaultFlowStyle(FlowStyle.BLOCK)
-            .setDefaultScalarStyle(ScalarStyle.DOUBLE_QUOTED)
-            .setDereferenceAliases(true)
-            .build();
-        
         DynamicOpsSerialisers.register(YamlOps.class, INSTANCE);
     }
     
     //******************************************************************************************************************
     public static void initialize() {}
     
+    //------------------------------------------------------------------------------------------------------------------
+    private static LoadSettingsBuilder loadBuilder() { return LoadSettings.builder(); }
+    
     //******************************************************************************************************************
     @Override public String[]         getFileExtensions() { return new String[] { "yaml", "yml" }; }
     @Override public DynamicOps<Node> getOps()            { return YamlOps.INSTANCE; }
+    protected LoadSettings            getLoader()         { return YamlOpsSerialiser.LOADER; }
+    protected DumpSettings            getDumper()         { return YamlOpsSerialiser.DUMPER; }
     
     //==================================================================================================================
     @Override
-    public Node deserialiseString(final String input)
-        throws ConfigSerialisationException
+    public DataResult<Node> deserialise(final InputStream stream)
     {
-        final Node node = YamlHelper.parse(input, LOADER);
-        
-        if (node == null)
-        {
-            throw new ConfigSerialisationException("Could not parse YAML document");
-        }
-        
-        return node;
+        return YamlHelper.parse(stream, this.getLoader());
     }
     
-    @Override public String serialiseString(final Node input) { return YamlHelper.serialiseToString(input, DUMPER); }
+    @Override
+    public void serialise(final Node input, final OutputStream stream)
+    {
+        YamlHelper.serialise(stream, input, this.getDumper());
+    }
+    
+    @Override
+    public DataResult<Node> deserialiseString(final String input)
+    {
+        return YamlHelper.parse(input, this.getLoader());
+    }
+    
+    @Override
+    public String serialiseString(final Node input)
+    {
+        return YamlHelper.serialiseToString(input, this.getDumper());
+    }
 }

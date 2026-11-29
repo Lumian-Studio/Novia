@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -44,7 +44,6 @@ import xyz.lumian.novia.api.core.network.codec.NoviaStreamCodecs;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.util.Arrays;
 import java.util.concurrent.atomic.*;
 
 
@@ -81,11 +80,16 @@ public enum NumberType
     public static NumberType of(final Number number)
     {
         final Class<? extends Number> clazz = number.getClass();
-        return Arrays
-            .stream(NumberType.values())
-            .filter(c -> c.numberClass.equals(clazz))
-            .findFirst()
-            .orElse(NON_SCALAR);
+        
+        for (final var type : NumberType.values())
+        {
+            if (type.numberClass == clazz)
+            {
+                return type;
+            }
+        }
+        
+        return NumberType.NON_SCALAR;
     }
     
     /// {@return `true` if this type represents either {@link Float} or {@link Double}}

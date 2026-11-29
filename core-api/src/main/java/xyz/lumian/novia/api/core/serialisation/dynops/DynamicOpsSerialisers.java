@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -36,17 +36,18 @@
 package xyz.lumian.novia.api.core.serialisation.dynops;
 
 import com.google.gson.*;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JavaOps;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.nbt.*;
 import org.apache.commons.io.IOUtils;
+import xyz.lumian.novia.api.core.Novia;
 import xyz.lumian.novia.api.core.util.RefUtils;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 
@@ -64,26 +65,20 @@ public abstract class DynamicOpsSerialisers
         
         //==============================================================================================================
         @Override
-        public T deserialise(final InputStream stream)
-            throws
-                IOException,
-                ConfigSerialisationException
+        public DataResult<T> deserialise(final InputStream stream)
+            throws IOException
         {
-            Objects.requireNonNull(stream, "input stream must not be null");
-            
-            final String document = IOUtils.toString(stream, StandardCharsets.UTF_8);
-            return deserialiseString(document);
+            Objects.requireNonNull(stream);
+            return this.deserialiseString(IOUtils.toString(stream, StandardCharsets.UTF_8));
         }
         
         @Override
         public void serialise(final T input, final OutputStream stream)
             throws IOException
         {
-            Objects.requireNonNull(input,  "input must not be null");
-            Objects.requireNonNull(stream, "output stream must not be null");
-            
-            final String document = serialiseString(input);
-            IOUtils.write(document, stream, StandardCharsets.UTF_8);
+            Objects.requireNonNull(input);
+            Objects.requireNonNull(stream);
+            IOUtils.write(this.serialiseString(input), stream, StandardCharsets.UTF_8);
         }
     }
     
@@ -94,8 +89,46 @@ public abstract class DynamicOpsSerialisers
         @Override public boolean isReadableDataFormat() { return false; }
         
         //==============================================================================================================
-        @Override public String serialiseString  (final T input)      { throw new UnsupportedOperationException(); }
-        @Override public T      deserialiseString(final String input) { throw new UnsupportedOperationException(); }
+        @Override public String serialiseString(final T input) { throw new UnsupportedOperationException(); }
+        
+        @Override
+        public DataResult<T> deserialiseString(final String input)
+        {
+            throw new UnsupportedOperationException();
+        }
+    }
+    
+    public static class DelegateSerialiser<T>
+        implements IDynamicOpsSerialiser<T>
+    {
+        //**************************************************************************************************************
+        private final IDynamicOpsSerialiser<T> delegate;
+        
+        //**************************************************************************************************************
+        public DelegateSerialiser(final IDynamicOpsSerialiser<T> delegate) { this.delegate = delegate; }
+        
+        //**************************************************************************************************************
+        @Override public String[] getFileExtensions() { return this.delegate.getFileExtensions(); }
+        @Override public DynamicOps<T> getOps() { return this.delegate.getOps(); }
+        @Override public boolean isReadableDataFormat() { return this.delegate.isReadableDataFormat(); }
+        
+        //==============================================================================================================
+        @Override
+        public DataResult<T> deserialise(final InputStream stream) throws IOException
+        {
+            return this.delegate.deserialise(stream);
+        }
+        
+        @Override
+        public void serialise(final T output, final OutputStream stream) throws IOException
+        {
+            this.delegate.serialise(output, stream);
+        }
+        
+        @Override
+        public DataResult<T> deserialiseString(final String input) { return this.delegate.deserialiseString(input); }
+        
+        @Override public String serialiseString(final T output) { return this.delegate.serialiseString(output); }
     }
     
     //==================================================================================================================
@@ -118,23 +151,54 @@ public abstract class DynamicOpsSerialisers
         
         //==============================================================================================================
         @Override
-        public JsonElement deserialiseString(final String input)
-            throws ConfigSerialisationException
+        public DataResult<JsonElement> deserialise(final InputStream stream)
+            throws IOException
         {
-            try
+            try (
+                final var reader = new InputStreamReader(stream, StandardCharsets.UTF_8);
+                final var json   = Json.GSON.newJsonReader(reader)
+            )
             {
-                return Json.GSON.fromJson(input, JsonElement.class);
+                return DataResult.success(Json.GSON.fromJson(json, JsonElement.class));
             }
             catch (final JsonSyntaxException ex)
             {
-                throw new ConfigSerialisationException(ex);
+                final String message = ex.getMessage();
+                return DataResult.error(() -> message);
+            }
+        }
+        
+        @Override
+        public void serialise(final JsonElement input, final OutputStream stream)
+            throws IOException
+        {
+            try (
+                final var writer = new OutputStreamWriter(stream, StandardCharsets.UTF_8);
+                final var json   = Json.GSON.newJsonWriter(writer)
+            )
+            {
+                Json.GSON.toJson(input, json);
+            }
+        }
+        
+        @Override
+        public DataResult<JsonElement> deserialiseString(final String input)
+        {
+            try
+            {
+                return DataResult.success(Json.GSON.fromJson(input, JsonElement.class));
+            }
+            catch (final JsonSyntaxException ex)
+            {
+                final String message = ex.getMessage();
+                return DataResult.error(() -> message);
             }
         }
         
         @Override
         public String serialiseString(final JsonElement input)
         {
-            return Json.GSON.fromJson(input, String.class);
+            return Json.GSON.toJson(input, String.class);
         }
     }
     
@@ -151,18 +215,17 @@ public abstract class DynamicOpsSerialisers
         
         //==============================================================================================================
         @Override
-        public Tag deserialise(final InputStream input)
-            throws
-                IOException,
-                ConfigSerialisationException
+        public DataResult<Tag> deserialise(final InputStream input)
+            throws IOException
         {
             try
             {
-                return NbtIo.readCompressed(input, NbtAccounter.unlimitedHeap());
+                return DataResult.success(NbtIo.readCompressed(input, NbtAccounter.unlimitedHeap()));
             }
             catch (final NbtAccounterException ex)
             {
-                throw new ConfigSerialisationException(ex);
+                final String message = ex.getMessage();
+                return DataResult.error(() -> message);
             }
         }
 
@@ -186,19 +249,22 @@ public abstract class DynamicOpsSerialisers
         
         //==============================================================================================================
         @Override
-        public Object deserialise(final InputStream input)
-            throws
-                IOException,
-                ConfigSerialisationException
+        public DataResult<Object> deserialise(final InputStream input)
+            throws IOException
         {
             try
             {
-                return (new ObjectInputStream(input)).readObject();
+                return DataResult.success((new ObjectInputStream(input)).readObject());
             }
-            catch (final ClassNotFoundException | InvalidClassException | StreamCorruptedException
-                         | OptionalDataException ex)
+            catch (final ClassNotFoundException
+                | InvalidClassException
+                | StreamCorruptedException
+                | OptionalDataException
+                ex
+            )
             {
-                throw new ConfigSerialisationException(ex);
+                final String message = ex.getMessage();
+                return DataResult.error(() -> message);
             }
         }
 
@@ -211,37 +277,55 @@ public abstract class DynamicOpsSerialisers
     }
     
     //******************************************************************************************************************
-    private static final Map<Class<? extends DynamicOps<?>>, IDynamicOpsSerialiser<?>> PROVIDERS;
+    private static final List<IDynamicOpsSerialiser<?>> PROVIDERS = Collections.synchronizedList(new ArrayList<>());
     
     //==================================================================================================================
     static
     {
-        PROVIDERS = new ConcurrentHashMap<>();
-        
-        DynamicOpsSerialisers.registerHelper(JsonOps.class, new Json());
-        DynamicOpsSerialisers.registerHelper(NbtOps.class,  new Nbt());
-        DynamicOpsSerialisers.registerHelper(JavaOps.class, new Java());
+        DynamicOpsSerialisers.registerInternal(new Json());
+        DynamicOpsSerialisers.registerInternal(new Nbt());
+        DynamicOpsSerialisers.registerInternal(new Java());
     }
     
     //******************************************************************************************************************
-    /// Gets a [DynamicOps] serialiser that can read from and write to files based on the given dynops instance.
-    /// @param opsClass The [DynamicOps] class to get the serialiser for
-    /// @return The serialiser or null if none was found
-    /// @param <T> Type of object the dynops instance manages
-    @SuppressWarnings("unchecked")
-    public static <T> Optional<IDynamicOpsSerialiser<T>> get(final Class<? extends DynamicOps<T>> opsClass)
-    {
-        return Optional.ofNullable((IDynamicOpsSerialiser<T>) DynamicOpsSerialisers.PROVIDERS.get(opsClass));
-    }
-    
-    /// Gets a [DynamicOps] serialiser that can read from and write to files based on the given dynops instance.
+    /// Gets a [DynamicOps] serialiser that can read from and write to files based on the given dyn-ops instance.
+    ///
+    /// Other than [#getNative(DynamicOps)], this gets an ops-injected variant of the native [IDynamicOpsSerialiser]
+    /// (see [IDynamicOpsSerialiser#inject(DynamicOps)]).
+    ///
     /// @param ops The [DynamicOps] instance to get the serialiser for
     /// @return The serialiser or null if none was found
-    /// @param <T> Type of object the dynops instance manages
-    @SuppressWarnings("unchecked")
+    /// @param <T> Type of object the dyn-ops instance manages
     public static <T> Optional<IDynamicOpsSerialiser<T>> get(final DynamicOps<T> ops)
     {
-        return Optional.ofNullable((IDynamicOpsSerialiser<T>) DynamicOpsSerialisers.PROVIDERS.get(ops.getClass()));
+        return DynamicOpsSerialisers.getNative(ops)
+            .map(ser -> ser.inject(ops));
+    }
+    
+    /// Gets a [DynamicOps] serialiser that can read from and write to files based on the given dyn-ops instance.
+    ///
+    /// Other than [#get(DynamicOps)], this gets the native [IDynamicOpsSerialiser] without ops injection
+    /// (see [IDynamicOpsSerialiser#inject(DynamicOps)]).
+    ///
+    /// @param ops The [DynamicOps] instance to get the serialiser for
+    /// @return The serialiser or null if none was found
+    /// @param <T> Type of object the dyn-ops instance manages
+    /// @deprecated Unless the native serialiser is explicitly needed, [#get(DynamicOps)] should be preferred.
+    @SuppressWarnings("unchecked")
+    @Deprecated
+    public static <T> Optional<IDynamicOpsSerialiser<T>> getNative(final DynamicOps<T> ops)
+    {
+        final Optional<IDynamicOpsSerialiser<?>> serialiser_opt;
+        
+        synchronized (DynamicOpsSerialisers.PROVIDERS)
+        {
+            serialiser_opt = DynamicOpsSerialisers.PROVIDERS.stream()
+                .filter(ser -> ser.getOps().getClass() == ops.getClass())
+                .findFirst();
+        }
+        
+        return serialiser_opt
+            .map(ser -> (IDynamicOpsSerialiser<T>) ser);
     }
     
     /// Finds all registered serialisers that match the file extension.
@@ -250,9 +334,13 @@ public abstract class DynamicOpsSerialisers
     public static Set<IDynamicOpsSerialiser<?>> findByExtension(final String extension)
     {
         final String extension_adjusted = (extension.startsWith(".") ? extension.substring(1) : extension);
-        return DynamicOpsSerialisers.PROVIDERS.values().stream()
-            .filter(ser -> Arrays.stream(ser.getFileExtensions()).anyMatch(RefUtils.equal(extension_adjusted)))
-            .collect(Collectors.toSet());
+        
+        synchronized (DynamicOpsSerialisers.PROVIDERS)
+        {
+            return DynamicOpsSerialisers.PROVIDERS.stream()
+                .filter(ser -> Arrays.stream(ser.getFileExtensions()).anyMatch(RefUtils.equal(extension_adjusted)))
+                .collect(Collectors.toSet());
+        }
     }
     
     /// Finds the first matching registered serialiser that matches the file extension.
@@ -261,32 +349,59 @@ public abstract class DynamicOpsSerialisers
     public static Optional<IDynamicOpsSerialiser<?>> findFirstByExtension(final String extension)
     {
         final String extension_adjusted = (extension.startsWith(".") ? extension.substring(1) : extension);
-        return DynamicOpsSerialisers.PROVIDERS.values().stream()
-            .filter(ser -> Arrays.stream(ser.getFileExtensions()).anyMatch(RefUtils.equal(extension_adjusted)))
-            .findFirst();
+        
+        synchronized (DynamicOpsSerialisers.PROVIDERS)
+        {
+            return DynamicOpsSerialisers.PROVIDERS.stream()
+                .filter(ser -> Arrays.stream(ser.getFileExtensions()).anyMatch(RefUtils.equal(extension_adjusted)))
+                .findFirst();
+        }
+    }
+    
+    /// Gets the first [IDynamicOpsSerialiser#getPreferredExtension()] that matches the given `ops` instance.
+    /// @param ops The [DynamicOps] instance to get the extension for
+    /// @return The preferred extension string, or empty if none was found
+    public static Optional<String> getPreferredExtensionFor(final DynamicOps<?> ops)
+    {
+        return DynamicOpsSerialisers.getNative(ops)
+            .map(IDynamicOpsSerialiser::getPreferredExtension);
     }
     
     //==================================================================================================================
     /// Registers a custom serialiser for the given [DynamicOps] class.
-    /// @param opsClass   The [DynamicOps] class to register this serialiser for
     /// @param serialiser The serialiser to register
     /// @throws DynOpsRegistryException If a serialiser with that [DynamicOps] class had already been registered
     /// @param <T> Type of object the dynops instance manages
-    public static <T> void register(final Class<? extends DynamicOps<T>> opsClass,
-                                    final IDynamicOpsSerialiser<T>       serialiser)
+    public static <T> void register(final IDynamicOpsSerialiser<T> serialiser)
     {
-        if (DynamicOpsSerialisers.PROVIDERS.containsKey(Objects.requireNonNull(opsClass)))
+        final var     ops_class = serialiser.getOps().getClass();
+        final boolean any_match;
+        
+        synchronized (DynamicOpsSerialisers.PROVIDERS)
         {
-            throw new DynOpsRegistryException(opsClass.getCanonicalName() + " is already registered");
+            any_match = DynamicOpsSerialisers.PROVIDERS.stream().anyMatch(s -> (s.getOps().getClass() == ops_class));
         }
         
-        DynamicOpsSerialisers.registerHelper(opsClass, Objects.requireNonNull(serialiser));
+        if (any_match)
+        {
+            throw new DynOpsRegistryException("a serialiser for dyn-ops " + ops_class.getSimpleName()
+                                                  + " was already registered");
+        }
+        
+        DynamicOpsSerialisers.registerInternal(serialiser);
     }
     
     //------------------------------------------------------------------------------------------------------------------
-    private static <T> void registerHelper(final Class<? extends DynamicOps<T>> opsClass,
-                                           final IDynamicOpsSerialiser<T>       serialiser)
+    private static <T> void registerInternal(final IDynamicOpsSerialiser<T> serialiser)
     {
-        DynamicOpsSerialisers.PROVIDERS.put(opsClass, serialiser);
+        if (serialiser.getFileExtensions().length == 0)
+        {
+            Novia.runIfDev(() -> Novia.LOGGER.warn(
+                "serialiser for dyn-ops {} was registered without extensions, "
+                    + "this may cause issues further down the line",
+                serialiser.getOps().getClass().getSimpleName()));
+        }
+        
+        DynamicOpsSerialisers.PROVIDERS.add(serialiser);
     }
 }

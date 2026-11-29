@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -46,7 +46,7 @@ import net.minecraft.server.network.ConfigurationTask;
 import xyz.lumian.novia.api.config.ConfigDefine;
 import xyz.lumian.novia.api.config.network.payload.ConfigS2CConfigSyncPayload;
 import xyz.lumian.novia.api.config.network.payload.PlayS2CConfigSyncPayload;
-import xyz.lumian.novia.api.config.provider.BaseNetworkProvider;
+import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.config.registry.SnapshotCache;
 
 import java.util.*;
@@ -57,8 +57,8 @@ import java.util.function.Function;
 
 //**********************************************************************************************************************
 public record SynchroniseServerConfigurationsTask(
-    SnapshotCache                           cache,
-    Map<Identifier, BaseNetworkProvider<?>> providers
+    SnapshotCache                       cache,
+    Map<Identifier, IConfigProvider<?>> providers
 )
     implements ConfigurationTask
 {
@@ -88,7 +88,7 @@ public record SynchroniseServerConfigurationsTask(
                 buf.writeVarInt(config_entry.snapshots().size());
                 buf.writeUtf   (config_entry.path());
                 
-                final BaseNetworkProvider<?> provider = this.providers
+                final IConfigProvider<?> provider = this.providers
                     .get(Identifier.fromNamespaceAndPath(namespace_entry.getKey(), config_entry.path()));
                 buf.writeBoolean(provider.isOptional());
                 

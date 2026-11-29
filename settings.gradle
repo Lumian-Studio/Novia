@@ -1,10 +1,17 @@
-final def platforms = [
-	'fabric'
-	//'neoforge'
-]
+buildscript {
+	repositories { mavenCentral() }
+
+    dependencies {
+        classpath("org.tomlj:tomlj:1.1.1")
+    }
+}
 
 // Our conventions
 includeBuild('build-logic')
 
+final t_file  = file("gradle/feature.versions.toml")
+final toml    = org.tomlj.Toml.parse(t_file.toPath())
+final loaders = toml.getTable("bundles").getArray("loaders").toList()
+
 // For each platform, we build an extra project hierarchy
-platforms.forEach { plat -> includeBuild("platform-${plat}") }
+loaders.each { plat -> includeBuild("platform-${plat}") }

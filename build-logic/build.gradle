@@ -21,4 +21,5 @@ static def getPlugin(provider)
 dependencies {
     implementation(getPlugin(libs.plugins.loom))
     implementation(getPlugin(libs.plugins.buildconfig))
+    implementation(getPlugin(libs.plugins.moddev))
 }

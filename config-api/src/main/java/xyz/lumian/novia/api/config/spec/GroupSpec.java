@@ -13,7 +13,7 @@
 
     MIT License
 
-    Copyright (c) 2025 LumiaLights
+    Copyright (c) 2025 Lumian Studio
 
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -35,13 +35,9 @@
  */
 package xyz.lumian.novia.api.config.spec;
 
-import com.mojang.datafixers.util.Pair;
-import com.mojang.serialization.DataResult;
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.MapLike;
-import org.intellij.lang.annotations.Subst;
-import xyz.lumian.novia.api.core.Novia;
-import xyz.lumian.novia.api.core.serialisation.Value;
+import com.mojang.serialization.*;
+import org.jetbrains.annotations.Nullable;
+import xyz.lumian.novia.api.config.property.Property;
 import xyz.lumian.novia.api.core.util.JsonPointer;
 
 import java.util.Map;
@@ -50,12 +46,23 @@ import java.util.stream.Collectors;
 
 
 //**********************************************************************************************************************
+/// Describes an imaginary group of [Property] objects that are only visible in a configurations serialised form.
+/// @param pointer     The fully qualified name of this group, to which child properties will be appended to
+///                    (see [JSON Pointer](https://www.rfc-editor.org/info/rfc6901/)).
+/// @param subSpecs    The sub specifications of this group
+/// @param required    If this object is required in the configuration
+/// @param <Container> The container type this property specification is a part of
 public record GroupSpec<Container>(
     JsonPointer                         pointer,
-    Map<String, IConfigSpec<Container>> subSpecs
+    Map<String, IConfigSpec<Container>> subSpecs,
+    boolean                             required
 ) implements IConfigSpec<Container>
 {
     //******************************************************************************************************************
+    @Override public String name() { return "group"; }
+    
+    /// Gets all child [GroupSpec] objects that are in this group.
+    /// @return A [Map] containing all subgroups mapped to their partially qualified name
     public Map<String, GroupSpec<Container>> getChildGroups()
     {
         return this.subSpecs.entrySet().stream()
@@ -63,59 +70,73 @@ public record GroupSpec<Container>(
             .collect(Collectors.toMap(Map.Entry::getKey, (e -> (GroupSpec<Container>) e.getValue())));
     }
 
+    /// Gets all child [PropertySpec] objects that are in this group.
+    /// @return A [Map] of all contained [PropertySpec] objects mapped to their partially qualified name
     public Map<String, PropertySpec<?, Container>> getChildProperties()
     {
         return this.subSpecs.entrySet().stream()
-            .filter(e -> (e.getValue() instanceof PropertySpec))
+            .filter(e -> (e.getValue() instanceof PropertySpec<?, Container>))
             .collect(Collectors.toMap(Map.Entry::getKey, (e -> (PropertySpec<?, Container>) e.getValue())));
     }
-
-    //==================================================================================================================
-    @Override public JsonPointer getPointer() { return this.pointer; }
     
     //==================================================================================================================
     @Override
-    public <T> DataResult<T> decode(final Container context, final DynamicOps<T> ops, final T input)
+    public <T> DataResult<T> read(final Container context, final DynamicOps<T> ops, final T input)
     {
-        final DataResult<MapLike<T>> result = ops.getMap(input);
-
-        if (result.isError())
+        final DataResult<MapLike<T>> map_res = ops.getMap(input);
+        
+        if (map_res.isError())
         {
-            return DataResult.error((() -> String.format("element '%s' is not a map", this.pointer)), input);
+            return DataResult.error(() -> "configuration root is not a map");
         }
-
-        try
+        
+        final MapLike<T> map = map_res.getOrThrow();
+        
+        for (final var entry : this.subSpecs().entrySet())
         {
-            result.getOrThrow().entries().forEach(entry ->
+            @Nullable
+            final T                      obj  = map.get(entry.getKey());
+            final IConfigSpec<Container> spec = entry.getValue();
+            
+            if (obj == null)
             {
-                @Subst("/pointer")
-                final String key = Value.CODEC.decode(ops, entry.getFirst()).getOrThrow().getFirst().asString();
-                final IConfigSpec<Container> sub_spec = this.subSpecs.get(key);
-
-                if (sub_spec == null)
+                if (entry.getValue().required())
                 {
-                    Novia.LOGGER.warn("found redundant property '{}'", this.pointer.resolve(key));
-                    return;
+                    return DataResult
+                        .error(() -> "required " + spec.name() + " '" + spec.pointer() + "' not specified");
                 }
-
-                final DataResult<T> sub_result = sub_spec.decode(context, ops, entry.getSecond());
-                sub_result.error().ifPresent(err -> { throw new IllegalStateException(err.message()); });
-            });
-        }
-        catch (final IllegalStateException ex)
-        {
-            return DataResult.error(ex::getMessage, input);
+                
+                continue;
+            }
+            
+            final DataResult<T> result = spec.read(context, ops, obj);
+            
+            if (result.isError())
+            {
+                return result;
+            }
         }
         
         return DataResult.success(input);
     }
-
+    
     @Override
-    public <T> DataResult<T> encode(final Container context, final DynamicOps<T> ops, final T prefix)
+    public <T> DataResult<T> write(final Container context, final DynamicOps<T> ops)
     {
-        return DataResult.success(ops.createMap(this.subSpecs.entrySet().stream()
-            .map(e -> Pair.of(
-                ops.createString(e.getKey()),
-                e.getValue().encode(context, ops, prefix).getOrThrow()))));
+        final RecordBuilder<T> builder = ops.mapBuilder();
+        
+        for (final var spec : this.subSpecs.entrySet())
+        {
+            final DataResult<T> result = spec.getValue().write(context, ops);
+            
+            if (result.isError())
+            {
+                return result;
+            }
+            
+            builder.add(spec.getKey(), result.getOrThrow());
+        }
+        
+        return builder.build(ops.empty());
     }
 }
