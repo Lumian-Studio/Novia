@@ -18,10 +18,26 @@ abstract class PlatformToolsFabric {
         }
     }
 
-    void accessor(proj, fileName)
+    void accessor(proj)
     {
         proj.loom {
-            accessWidenerPath = proj.file("src/client/resources/${fileName}.accesswidener")
+            final main_file = proj.file("src/main/fabric/resources/novia_${project.module_id}_api.accesswidener")
+
+            if (main_file.exists())
+            {
+                accessWidenerPath = main_file
+                return
+            }
+
+            final client_file = proj.file("src/client/fabric/resources/novia_${project.module_id}_api.accesswidener")
+
+            if (client_file.exists())
+            {
+                accessWidenerPath = client_file
+                return
+            }
+
+            throw new InvalidUserCodeException('no access transformation adapter found')
         }
     }
 }
@@ -108,14 +124,35 @@ loom {
 
 sourceSets {
     named('main') {
+        resources {
+            srcDir()
+            srcDirs = [
+                'src/main/common/resources',
+                'src/main/fabric/resources'
+            ]
+        }
+
         java {
-            srcDirs files('src/main/fabric')
+            srcDirs = [
+                'src/main/common/java',
+                'src/main/fabric/java'
+            ]
         }
     }
 
     named('client') {
+        resources {
+            srcDirs = [
+                'src/client/common/resources',
+                'src/client/fabric/resources'
+            ]
+        }
+
         java {
-            srcDirs files('src/client/fabric')
+            srcDirs = [
+                'src/client/common/java',
+                'src/client/fabric/java'
+            ]
         }
     }
 }
@@ -158,31 +195,27 @@ loom.runs.configureEach {
 loom.log4jConfigs.from "log4j-dev.xml"
 
 processResources {
-    def mc_version = libs.minecraft.get().version
-    def fl_version = ">=${platform.fabric.loader.get().version}"
-
-    inputs.property "version",               project.version
-    inputs.property "id",                    module_id.replace("-", "_")
-    inputs.property "name",                  module_name
-    inputs.property "minecraft_version",     mc_version
-    inputs.property "java_version",          java_version
-    inputs.property "fabric_loader_version", fl_version
-    inputs.property "fabric_api_version",    "*"
+    final mc_version = libs.minecraft.get().version
+    final fl_version = ">=${platform.fabric.loader.get().version}"
+    final properties = [
+        version:               project.version,
+        id:                    module_id.replace("-", "_"),
+        name:                  module_name,
+        minecraft_version:     mc_version,
+        java_version:          java_version,
+        fabric_loader_version: fl_version,
+        fabric_api_version:    "*"
+    ]
 
     features.bundles.features.get().each { entry ->
         final name = entry.name.split('-')[1]
-        inputs.property "novia_${name}_version", entry.version
+        properties.put(("novia_" + name + "_version"), entry.version)
     }
 
+    inputs.properties properties
+
     filesMatching("fabric.mod.json") {
-        expand "version":               project.version,
-               "id":                    module_id,
-               "name":                  module_name,
-               "minecraft_version":     mc_version,
-               "java_version":          java_version,
-               "fabric_loader_version": fl_version,
-               "fabric_api_version":    "*"
-        expand inputs.properties.findAll { it.key.startsWith('novia_') }
+        expand inputs.properties
     }
 }
 

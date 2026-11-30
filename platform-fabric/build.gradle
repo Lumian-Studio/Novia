@@ -12,7 +12,7 @@ subprojects { p ->
         return
     }
 
-    novia.addFeature(p, features.platform)
+    novia.addFeature p, features.platform
 
     dependencies {
         annotationProcessor project(":${features.platform.get().name}-${loader}")

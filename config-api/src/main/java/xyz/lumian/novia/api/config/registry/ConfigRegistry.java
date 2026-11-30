@@ -52,7 +52,7 @@ import xyz.lumian.novia.api.config.spec.ConfigSpec;
 import xyz.lumian.novia.api.config.spec.PropertySpec;
 import xyz.lumian.novia.api.core.Novia;
 import xyz.lumian.novia.api.config.provider.StandaloneProvider;
-import xyz.lumian.novia.api.core.event.EventArgs;
+import xyz.lumian.novia.api.core.event.IEvent;
 import xyz.lumian.novia.api.core.util.RefUtils;
 
 import java.util.*;
@@ -80,7 +80,17 @@ public final class ConfigRegistry
         ;
     }
     
-    public record RegisterArgs(IConfigProvider<?> provider) implements EventArgs {}
+    @FunctionalInterface
+    public interface RegisterHandler
+    {
+        void handle(ConfigRegistry registry, IConfigProvider<?> provider);
+    }
+    
+    @FunctionalInterface
+    public interface RegistryFrozenHandler
+    {
+        void handle(ConfigRegistry registry);
+    }
     
     //******************************************************************************************************************
     public static final Function<Identifier, String> DEFAULT_ID_TO_FILE_MAPPER
@@ -93,22 +103,24 @@ public final class ConfigRegistry
     public static Optional<ConfigSpec<?>> getSpec(final Identifier specId) { return ConfigSpec.findSpec(specId); }
     
     //******************************************************************************************************************
-    public final BaseProtectableEvent<ConfigRegistry, RegisterArgs> providerRegisteredEvent = new BaseProtectableEvent<>();
-    public final ISimpleEvent<ConfigRegistry>                       configFrozenEvent       = new ISimpleEvent<>();
+    /// Triggered whenever a new provider has successfully been registered.
+    public final IEvent<RegisterHandler> providerRegisteredEvent = IEvent.createConcurrent(
+        handlers -> ((registry, provider) -> handlers.forEach(handler -> handler.handle(registry, provider))));
+    
+    /// Triggered whenever the config registry has been frozen and as such allows no more registrations of further
+    /// providers.
+    public final IEvent<RegistryFrozenHandler> configFrozenEvent = IEvent.createConcurrent(
+        handlers -> (registry -> handlers.forEach(handler -> handler.handle(registry))));
     
     //==================================================================================================================
     private final List<SinkContext<?>>                  sinks               = new ArrayList<>();
     private final Map<String, List<IConfigProvider<?>>> namespace2providers = new HashMap<>();
     private final Map<Identifier, SinkContext<?>>       id2sink             = new HashMap<>();
     private final Set<String>                           fileSet             = new HashSet<>();
-    private final Map<Identifier, IConfigProvider<?>>   id2provider;
+    private final Map<Identifier, IConfigProvider<?>>   id2provider
+        = new TreeMap<>(Comparator.comparing(Identifier::toString));
     
     private volatile boolean frozen = false;
-    
-    //------------------------------------------------------------------------------------------------------------------
-    {
-        this.id2provider = new TreeMap<>(Comparator.comparing(Identifier::toString));
-    }
     
     //******************************************************************************************************************
     public static boolean isProviderValidForEnvironment(final Type type, final IConfigProvider<?> provider)
@@ -266,7 +278,7 @@ public final class ConfigRegistry
             .computeIfAbsent(id.getNamespace(), (k -> new ArrayList<>()))
             .add(provider);
         
-        this.providerRegisteredEvent.post(this, new RegisterArgs(provider));
+        this.providerRegisteredEvent.getInvoker().handle(this, provider);
     }
     
     /// Registers a single provider with the provider's ID as file location.
@@ -367,14 +379,14 @@ public final class ConfigRegistry
             }
             
             Objects.requireNonNull(ns_providers).add(provider);
-            this.providerRegisteredEvent.post(this, new RegisterArgs(provider));
+            this.providerRegisteredEvent.getInvoker().handle(this, provider);
         }
     }
     
     //==================================================================================================================
     /// Freezes the registry.
     /// @return The collection of provider entries in this registry
-    public Set<Map.Entry<Identifier, IConfigProvider<?>>> freeze()
+    public void freeze()
     {
         if (this.frozen)
         {
@@ -382,8 +394,6 @@ public final class ConfigRegistry
         }
         
         this.frozen = true;
-        this.configFrozenEvent.post(this, EventArgs.EMPTY);
-        
-        return this.entries();
+        this.configFrozenEvent.getInvoker().handle(this);
     }
 }

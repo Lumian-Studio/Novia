@@ -1,2 +1,5 @@
-novia.addFeature(project, features.core)
-novia.accessor(project, 'novia-gui-api')
+
+novia {
+    addFeature project, features.core
+    accessor   project
+}

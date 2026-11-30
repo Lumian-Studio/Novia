@@ -1,5 +1,6 @@
 package xyz.lumian.novia.api.config.registry.loader;
 
+import com.google.common.collect.ImmutableMap;
 import com.mojang.serialization.*;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -7,6 +8,8 @@ import xyz.lumian.novia.api.config.provider.IConfigProvider;
 import xyz.lumian.novia.api.core.serialisation.dynops.CodecSerialisationException;
 import xyz.lumian.novia.api.core.util.RefUtils;
 
+import java.awt.*;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -51,27 +54,50 @@ public interface IFileSet<Res>
             public void apply() { this.provider.readFrom(this.instance); }
         }
         
+        private interface Encode<Container>
+        {
+            //**********************************************************************************************************
+            static <Container> Encode<Container> create(final String name, final IConfigProvider<Container> provider)
+            {
+                final Codec<ContainerData<Container>> codec = ContainerData.createCodec(name, provider);
+                return new Encode<>()
+                {
+                    @Override public Codec<ContainerData<Container>> codec() { return codec; }
+                    
+                    @Override
+                    public <T, U> DataResult<T> encode(final DynamicOps<T> ops, final ContainerData<U> data)
+                    {
+                        //noinspection unchecked
+                        return codec.encodeStart(ops, (ContainerData<Container>) data);
+                    }
+                };
+            }
+            
+            //**********************************************************************************************************
+            Codec<ContainerData<Container>> codec();
+            <T, U> DataResult<T> encode(DynamicOps<T> ops, ContainerData<U> data);
+        }
+        
         //**************************************************************************************************************
         private static Codec<List<ContainerData<?>>> createDatasetCodec(final Map<String, IConfigProvider<?>> providers)
         {
-            final var codecs = providers.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey,
-                (e -> ContainerData.createCodec(e.getKey(), e.getValue()))));
-            final Decoder<Map<String, ContainerData<?>>> map_codec = Codec.dispatchedMap(Codec.STRING, codecs::get);
+            final Map<String, Encode<?>> codecs;
+            {
+                final ImmutableMap.Builder<String, Encode<?>> builder = ImmutableMap
+                    .builderWithExpectedSize(providers.size());
+                
+                for (final var entry : providers.entrySet())
+                {
+                    builder.put(entry.getKey(), Encode.create(entry.getKey(), entry.getValue()));
+                }
+                
+                codecs = builder.build();
+            }
             
             return Codec.of(
                 new Encoder<>()
                 {
                     //**************************************************************************************************
-                    @SuppressWarnings("unchecked")
-                    private static <T, U, Container> DataResult<T> encode(final ContainerData<Container> data,
-                                                                          final Codec<ContainerData<U>> codec,
-                                                                          final DynamicOps<T> ops)
-                    {
-                        return codec.encodeStart(ops, (ContainerData<U>) data);
-                    }
-                    
-                    //==================================================================================================
                     @Override
                     public <T> DataResult<T> encode(final List<ContainerData<?>> input, final DynamicOps<T> ops,
                                                     final T prefix)
@@ -80,14 +106,18 @@ public interface IFileSet<Res>
                         
                         for (final var sub_input : input)
                         {
-                            final var codec = codecs.get(sub_input.groupName);
-                            builder.add(sub_input.groupName, encode(sub_input, codec, ops));
+                            final Encode<?> codec = Objects.requireNonNull(codecs.get(sub_input.groupName));
+                            builder.add(sub_input.groupName, codec.encode(ops, sub_input));
                         }
                         
                         return builder.build(prefix);
                     }
                 },
-                map_codec.map(map -> List.copyOf(map.values())));
+                Codec
+                    .dispatchedMap(
+                        Codec.STRING,
+                        (name -> Objects.requireNonNull(codecs.get(name)).codec()))
+                    .map(map -> List.copyOf(map.values())));
         }
         
         private record CachedProvider<Container>(

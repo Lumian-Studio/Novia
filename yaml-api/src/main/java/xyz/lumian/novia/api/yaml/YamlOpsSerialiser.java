@@ -69,7 +69,7 @@ public class YamlOpsSerialiser
     //==================================================================================================================
     static
     {
-        DynamicOpsSerialisers.register(YamlOps.class, INSTANCE);
+        DynamicOpsSerialisers.register(YamlOpsSerialiser.INSTANCE);
     }
     
     //******************************************************************************************************************

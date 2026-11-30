@@ -23,4 +23,4 @@ toml     = { module = 'xyz.lumian.novia.api:novia-toml-api',     version.ref = '
 
 [bundles]
 loaders  = [ 'fabric', 'neoforge' ]
-features = [ 'platform', 'core', 'config', 'gui', 'yaml', 'toml' ]
+features = [ 'platform', 'core', 'config', 'gui', 'yaml', ]# 'toml' ]

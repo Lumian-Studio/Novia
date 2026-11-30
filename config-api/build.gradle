@@ -1,5 +1,8 @@
 dependencies {
-    implementation platform.bundles.api.config.implementation
+    if (project.loader_name == "fabric")
+    {
+        implementation platform.modmenu
+    }
 }
 
 novia.addFeature project, features.core

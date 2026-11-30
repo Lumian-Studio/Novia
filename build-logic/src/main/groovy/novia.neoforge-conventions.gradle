@@ -15,15 +15,32 @@ abstract class PlatformToolsNeo {
         final def loader = proj.loader_name;
         proj.dependencies {
             final module = ":${lib.get().name}-${loader}"
-            api project(module)
+            api                       project(module)
+            clientImplementation proj.project(module).sourceSets.client.output
         }
     }
 
-    void accessor(proj, fileName)
+    void accessor(proj)
     {
         proj.neoForge {
             accessTransformers {
-                publish proj.file("src/main/resources/META-INF/${fileName}.cfg")
+                final main_file = proj.file("src/main/neoforge/resources/META-INF/accesstransformer.cfg")
+
+                if (main_file.exists())
+                {
+                    publish main_file
+                    return
+                }
+
+                final client_file = proj.file("src/client/neoforge/resources/META-INF/accesstransformer.cfg")
+
+                if (client_file.exists())
+                {
+                    publish client_file
+                    return
+                }
+
+                throw new InvalidUserCodeException('no access transformation adapter found')
             }
         }
     }
@@ -67,24 +84,43 @@ configurations {
 sourceSets {
     main {
         resources {
-            srcDir('src/generated/resources')
+            srcDirs = [
+                'src/main/common/resources',
+                'src/main/neoforge/resources',
+                'src/generated/resources'
+            ]
 
             exclude("**/*.bbmodel")
             exclude("src/generated/**/.cache")
         }
 
         java {
-            srcDir('src/main/neoforge')
+            srcDirs = [
+                'src/main/common/java',
+                'src/main/neoforge/java'
+            ]
         }
     }
 
     client {
-        java {
-            srcDir('src/client/neoforge')
+        resources {
+            srcDirs = [
+                'src/client/common/resources',
+                'src/client/neoforge/resources'
+            ]
 
-            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-            runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+            exclude("**/*.bbmodel")
         }
+
+        java {
+            srcDirs = [
+                'src/client/common/java',
+                'src/client/neoforge/java'
+            ]
+        }
+
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
 }
 
@@ -94,10 +130,9 @@ configurations {
         transitive = false
     }
 
-    clientImplementation {
-        extendsFrom implementation
-        transitive = false
-    }
+    clientImplementation.extendsFrom implementation
+    clientCompileOnly   .extendsFrom compileOnly
+    clientRuntimeOnly   .extendsFrom runtimeOnly
 }
 
 dependencies {
@@ -167,9 +202,9 @@ neoForge {
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
-    def mc_version = libs.minecraft.get().version
-    def fl_version = platform.versions.loader.get()
-    var properties = [
+    final mc_version = libs.minecraft.get().version
+    final fl_version = platform.versions.loader.get()
+    final properties = [
         version:           project.version,
         id:                module_id.replace("-", "_"),
         name:              module_name,
@@ -180,15 +215,16 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 
     features.bundles.features.get().each { entry ->
         final name = entry.name.split('-')[1]
-        properties.put("novia_" + name + "_version", entry.version)
+        properties.put(("novia_" + name + "_version"), entry.version)
     }
 
     inputs.properties properties
-
     expand properties
-    from "src/main/templates"
-    into "build/generated/sources/modMetadata"
+
+    from "src/main/templates", "src/client/templates"
+    into "build/neoforge/generated/sources/modMetadata"
 }
+
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask             generateModMetadata
 

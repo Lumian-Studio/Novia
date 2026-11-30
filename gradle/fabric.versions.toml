@@ -6,12 +6,8 @@ fabric-api = '0.145.1+26.1'
 devauth    = '1.2.2'
 modmenu    = '18.0.2'
 
-
-
 [plugins]
 conventions = { id = 'novia.fabric-conventions' }
-
-
 
 [libraries]
 fabric-loader = { module = 'net.fabricmc:fabric-loader',          version.ref = 'loader'     }
@@ -19,12 +15,3 @@ fabric-api    = { module = 'net.fabricmc.fabric-api:fabric-api',  version.ref = 
 fabric-junit  = { module = 'net.fabricmc:fabric-loader-junit',    version.ref = 'loader'     }
 devauth       = { module = 'me.djtheredstoner:DevAuth-fabric',    version.ref = 'devauth'    }
 modmenu       = { module = 'com.terraformersmc:modmenu',          version.ref = 'modmenu'    }
-
-
-
-[bundles]
-# dependencies for config api
-api-config-implementation = [ 'modmenu' ]
-
-# dependencies for test mod
-test-mod-implementation = [ 'modmenu' ]

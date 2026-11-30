@@ -4,5 +4,8 @@ novia.addFeature project, features.yaml
 novia.addFeature project, features.config
 
 dependencies {
-    implementation platform.bundles.test.mod.implementation
+    if (project.loader_name == "fabric")
+    {
+        implementation platform.modmenu
+    }
 }

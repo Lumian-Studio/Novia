@@ -116,7 +116,7 @@ public class PropertyBuilder<T, Container>
     @Override
     protected PropertySpec<T, Container> build(final JsonPointer pointer)
     {
-        Objects.requireNonNull(this.getter);
-        return new PropertySpec<>(pointer, this.getter, Optional.ofNullable(this.schema), this.codec, this.sync);
+        return new PropertySpec<>(pointer, Objects.requireNonNull(this.getter), Optional.ofNullable(this.schema),
+                                  this.codec, this.sync, this.required);
     }
 }
