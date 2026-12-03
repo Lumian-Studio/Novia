@@ -8,7 +8,7 @@ import xyz.lumian.novia.api.core.BaseEnvironmentHandler;
 import xyz.lumian.novia.api.core.Novia;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
 import xyz.lumian.novia.api.platform.Environment;
-import xyz.lumian.novia.api.platform.BasePlatform;
+import xyz.lumian.novia.api.platform.IPlatform;
 import xyz.lumian.novia.api.platform.mod.IModEntrypoint;
 import xyz.lumian.novia.api.platform.mod.InitContext;
 
@@ -41,7 +41,7 @@ public final class NoviaClientHandler
         }
 
         NoviaClientHandler.INSTANCE = this;
-        this.serverDataFolder       = BasePlatform.getInstance().getConfigDir().resolve("novia");
+        this.serverDataFolder       = IPlatform.getInstance().getConfigDir().resolve("novia");
     }
 
     //==================================================================================================================

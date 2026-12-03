@@ -45,7 +45,8 @@ import xyz.lumian.novia.api.core.mutual.LogicalSide;
 import xyz.lumian.novia.api.core.util.ReflectionException;
 import xyz.lumian.novia.api.core.util.ReflectionUtil;
 import xyz.lumian.novia.api.platform.Environment;
-import xyz.lumian.novia.api.platform.BasePlatform;
+import xyz.lumian.novia.api.platform.IPlatform;
+import xyz.lumian.novia.api.platform.PlatformDefine;
 import xyz.lumian.novia.api.platform.event.index.ServerEvent;
 import xyz.lumian.novia.api.platform.mod.*;
 
@@ -61,7 +62,7 @@ import java.util.function.Supplier;
 /// The main entrypoint to the Novia library.
 /// This class is mainly used to access side-agnostic utility functions, such as directories or threads that differ
 /// between the physical client and server.
-@Entrypoint(dependsOn = "novia_platform_api")
+@Entrypoint(dependsOn = PlatformDefine.ID)
 public final class Novia
     extends BaseEnvironmentHandler
     implements IMutualEntrypoint
@@ -91,39 +92,39 @@ public final class Novia
     //==================================================================================================================
     public static <T> T getIfEnv(final Supplier<T> ifClient, final Supplier<T> ifServer)
     {
-        return (BasePlatform.getInstance().getEnvironment() == Environment.CLIENT ? ifClient.get() : ifServer.get());
+        return (IPlatform.getInstance().getEnvironment() == Environment.CLIENT ? ifClient.get() : ifServer.get());
     }
     
     public static <T> T getIfEnv(final T ifClient, final T ifServer)
     {
-        return (BasePlatform.getInstance().getEnvironment() == Environment.CLIENT ? ifClient : ifServer);
+        return (IPlatform.getInstance().getEnvironment() == Environment.CLIENT ? ifClient : ifServer);
     }
     
     public static <T> Optional<T> getIfClient(final Supplier<T> supplier)
     {
-        return Optional.ofNullable(BasePlatform.getInstance().getEnvironment() == Environment.CLIENT
+        return Optional.ofNullable(IPlatform.getInstance().getEnvironment() == Environment.CLIENT
             ? supplier.get()
             : null);
     }
     
     public static <T> Optional<T> getIfClient(final T value)
     {
-        return Optional.ofNullable(BasePlatform.getInstance().getEnvironment() == Environment.CLIENT ? value : null);
+        return Optional.ofNullable(IPlatform.getInstance().getEnvironment() == Environment.CLIENT ? value : null);
     }
     
     public static <T> Optional<T> getIfServer(final T value)
     {
-        return Optional.ofNullable(BasePlatform.getInstance().getEnvironment() == Environment.SERVER ? value : null);
+        return Optional.ofNullable(IPlatform.getInstance().getEnvironment() == Environment.SERVER ? value : null);
     }
     
     public static <T> void acceptIfEnv(final T value, final Consumer<T> ifClient, final Consumer<T> ifServer)
     {
-        (BasePlatform.getInstance().getEnvironment() == Environment.CLIENT ? ifClient : ifServer).accept(value);
+        (IPlatform.getInstance().getEnvironment() == Environment.CLIENT ? ifClient : ifServer).accept(value);
     }
     
     public static <T> void acceptIfClient(final T value, final Consumer<T> consumer)
     {
-        if (BasePlatform.getInstance().getEnvironment() == Environment.CLIENT)
+        if (IPlatform.getInstance().getEnvironment() == Environment.CLIENT)
         {
             consumer.accept(value);
         }
@@ -131,7 +132,7 @@ public final class Novia
     
     public static <T> void acceptIfServer(final T value, final Consumer<T> consumer)
     {
-        if (BasePlatform.getInstance().getEnvironment() == Environment.SERVER)
+        if (IPlatform.getInstance().getEnvironment() == Environment.SERVER)
         {
             consumer.accept(value);
         }
@@ -139,14 +140,14 @@ public final class Novia
     
     public static <T, U> U mapIfEnv(final T value, final Function<T, U> ifClient, final Function<T, U> ifServer)
     {
-        return (BasePlatform.getInstance().getEnvironment() == Environment.CLIENT
+        return (IPlatform.getInstance().getEnvironment() == Environment.CLIENT
             ? ifClient.apply(value)
             : ifServer.apply(value));
     }
     
     public static void runIfDev(final Runnable runnable)
     {
-        if (BasePlatform.getInstance().isInDev())
+        if (IPlatform.getInstance().isInDev())
         {
             runnable.run();
         }

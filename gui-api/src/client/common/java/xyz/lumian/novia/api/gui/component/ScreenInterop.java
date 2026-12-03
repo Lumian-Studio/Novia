@@ -64,7 +64,7 @@ import xyz.lumian.novia.api.gui.geometry.Rectangle;
 import xyz.lumian.novia.api.gui.impl.GuiRenderStateAccessor;
 import xyz.lumian.novia.api.gui.mixin.client.GuiGraphicsExtractorMixin;
 import xyz.lumian.novia.api.gui.util.MouseUtil;
-import xyz.lumian.novia.api.platform.BasePlatform;
+import xyz.lumian.novia.api.platform.IPlatform;
 
 import java.util.*;
 
@@ -597,7 +597,7 @@ public final class ScreenInterop
     @Override
     public boolean keyPressed(final net.minecraft.client.input.KeyEvent e)
     {
-        if (BasePlatform.getInstance().isInDev())
+        if (IPlatform.getInstance().isInDev())
         {
             if (e.key() == GLFW.GLFW_KEY_F3)
             {

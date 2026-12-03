@@ -3,7 +3,6 @@ package xyz.lumian.novia.api.platform.neoforge;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
@@ -17,8 +16,9 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import xyz.lumian.novia.api.platform.Environment;
-import xyz.lumian.novia.api.platform.BasePlatform;
+import xyz.lumian.novia.api.platform.IPlatform;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent;
+import xyz.lumian.novia.api.platform.agnostic.PlatformTarget;
 import xyz.lumian.novia.api.platform.event.wrapper.NativeEvent;
 import xyz.lumian.novia.api.platform.event.wrapper.NeoEventAdapter;
 
@@ -28,9 +28,8 @@ import java.util.Objects;
 
 
 //**********************************************************************************************************************
-@Mod("novia_platform_api")
 public class Platform
-    extends BasePlatform
+    implements IPlatform
 {
     //******************************************************************************************************************
     static
@@ -107,6 +106,7 @@ public class Platform
     private final Environment environment;
     
     //******************************************************************************************************************
+    @PlatformTarget(PlatformTarget.Target.INIT)
     public Platform()
     {
         this.environment = switch (FMLEnvironment.getDist())

@@ -1,4 +1,4 @@
-package xyz.lumian.novia.api.platform.neoforge.noviafml;
+package xyz.lumian.novia.api.platform.neoforge.loader;
 
 import com.mojang.datafixers.util.Pair;
 import lombok.Getter;
@@ -21,12 +21,16 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
-import xyz.lumian.novia.api.platform.mod.IModEntrypoint;
+import xyz.lumian.novia.api.platform.PlatformDefine;
 import xyz.lumian.novia.api.platform.mod.InitContext;
 import xyz.lumian.novia.api.platform.mod.IClientEntrypoint;
 import xyz.lumian.novia.api.platform.mod.IMutualEntrypoint;
 import xyz.lumian.novia.api.platform.mod.IServerEntrypoint;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.stream.Stream;
@@ -50,9 +54,9 @@ public class NoviaModContainer
     }
     
     //******************************************************************************************************************
-    private final List<Class<? extends IModEntrypoint>> modClasses;
-    private final ModFileScanData                       scanResults;
-    private final Module                                layer;
+    private final List<Class<?>>  modClasses;
+    private final ModFileScanData scanResults;
+    private final Module          layer;
     
     @Getter
     private final IEventBus eventBus;
@@ -78,6 +82,10 @@ public class NoviaModContainer
         
         try
         {
+            final var      platform_module   = gameLayer.findModule(PlatformDefine.ID).orElseThrow();
+            final Class<?> client_entrypoint = Class.forName(platform_module, IClientEntrypoint.class.getName());
+            final Class<?> server_entrypoint = Class.forName(platform_module, IServerEntrypoint.class.getName());
+            
             ctx.setActiveContainer(this);
             this.modClasses = entrypoints.stream()
                 .flatMap(className ->
@@ -94,12 +102,12 @@ public class NoviaModContainer
                         final Dist          dist  = FMLLoader.getCurrent().getDist();
                         final EnumSet<Dist> dists = EnumSet.noneOf(Dist.class);
                         
-                        if (IClientEntrypoint.class.isAssignableFrom(cls))
+                        if (client_entrypoint.isAssignableFrom(cls))
                         {
                             dists.add(Dist.CLIENT);
                         }
                         
-                        if (IServerEntrypoint.class.isAssignableFrom(cls))
+                        if (server_entrypoint.isAssignableFrom(cls))
                         {
                             dists.add(Dist.DEDICATED_SERVER);
                         }
@@ -107,7 +115,7 @@ public class NoviaModContainer
                         if (dists.isEmpty())
                         {
                             throw new ClassCastException(
-                                "Class is not a valid entrypoint, it is does not implement any of "
+                                "Class " + cls + " is not a valid entrypoint, it is does not implement any of "
                                     + Arrays.toString(new Object[]{
                                         IClientEntrypoint.class, IServerEntrypoint.class, IMutualEntrypoint.class
                                     }));
@@ -124,7 +132,7 @@ public class NoviaModContainer
                         NoviaModContainer.LOGGER.trace(NoviaModContainer.LOADING, "Loaded entrypoint {} with {}",
                                                        cls.getName(), cls.getClassLoader());
                         
-                        return Stream.of(Pair.of(cls.asSubclass(IModEntrypoint.class), dists));
+                        return Stream.of(Pair.of(cls, dists));
                     }
                     catch (final Throwable ex)
                     {
@@ -137,7 +145,7 @@ public class NoviaModContainer
                     }
                 })
                 .sorted(Comparator.comparingInt(p -> -p.getSecond().size()))
-                .<Class<? extends IModEntrypoint>>map(Pair::getFirst)
+                .<Class<?>>map(Pair::getFirst)
                 .toList();
         }
         finally
@@ -150,18 +158,34 @@ public class NoviaModContainer
     @Override
     protected void constructMod()
     {
+        final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+        final MethodType           type   = MethodType.methodType(void.class, InitContext.class);
+        
         for (final var clazz : this.modClasses)
         {
             try
             {
-                final var ctor = Arrays.stream(clazz.getConstructors())
-                    .filter(p_ctor -> (p_ctor.getParameterCount() == 0))
-                    .findFirst()
-                    .orElseThrow(() -> new RuntimeException("Mod entrypoint " + clazz
-                        + " must have at least 1 constructor with no explicit or implicit arguments"));
+                final Constructor<?>[] ctors = clazz.getConstructors();
                 
-                final IModEntrypoint entrypoint = clazz.cast(ctor.newInstance());
-                entrypoint.initialise(new InitContext());
+                if (ctors.length != 1)
+                {
+                    throw new RuntimeException(
+                        "Mod entrypoint " + clazz + " must have exactly 1 public constructor, found "
+                        + ctors.length);
+                }
+                
+                final Constructor<?> ctor = ctors[0];
+                
+                if (ctor.getParameterTypes().length > 0)
+                {
+                    throw new RuntimeException(
+                        "Mod entrypoint " + clazz
+                        + " must have at least 1 constructor with no explicit or implicit arguments");
+                }
+                
+                final Object       entrypoint = ctor.newInstance();
+                final MethodHandle handle     = lookup.findVirtual(clazz, "initialise", type);
+                handle.invokeExact(entrypoint, new InitContext());
                 
                 NoviaModContainer.LOGGER.trace(NoviaModContainer.LOADING, "Loaded mod instance {} of type {}",
                                                this.getModId(), clazz.getName());

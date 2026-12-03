@@ -35,14 +35,15 @@
  */
 package xyz.lumian.novia.api.yaml;
 
-import net.fabricmc.api.ModInitializer;
+import xyz.lumian.novia.api.platform.mod.IMutualEntrypoint;
+import xyz.lumian.novia.api.platform.mod.InitContext;
 
 
 
 //**********************************************************************************************************************
 public class YamlApi
-    implements ModInitializer
+    implements IMutualEntrypoint
 {
     //******************************************************************************************************************
-    @Override public void onInitialize() { YamlOpsSerialiser.initialize(); }
+    @Override public void initialise(final InitContext context) { YamlOpsSerialiser.initialize(); }
 }

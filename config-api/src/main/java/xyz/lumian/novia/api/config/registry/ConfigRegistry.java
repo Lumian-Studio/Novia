@@ -43,7 +43,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import com.mojang.serialization.DynamicOps;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.resources.Identifier;
 import xyz.lumian.novia.api.config.PropertyId;
 import xyz.lumian.novia.api.config.provider.IConfigProvider;
@@ -53,7 +52,7 @@ import xyz.lumian.novia.api.config.spec.PropertySpec;
 import xyz.lumian.novia.api.core.Novia;
 import xyz.lumian.novia.api.config.provider.StandaloneProvider;
 import xyz.lumian.novia.api.core.event.IEvent;
-import xyz.lumian.novia.api.core.util.RefUtils;
+import xyz.lumian.novia.api.core.util.RefUtils;import xyz.lumian.novia.api.platform.BasePlatform;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -132,7 +131,7 @@ public final class ConfigRegistry
                 return false;
             }
             
-            if (provider.isSynced() && FabricLoader.getInstance().isDevelopmentEnvironment())
+            if (provider.isSynced() && BasePlatform.getInstance().isInDev())
             {
                 Novia.LOGGER.warn("provider '{}' has synchronised properties but was added as a {} provider",
                    provider.getId(), type.name().toLowerCase(Locale.ROOT));

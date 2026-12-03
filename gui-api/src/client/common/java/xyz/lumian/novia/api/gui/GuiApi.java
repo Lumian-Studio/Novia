@@ -35,6 +35,7 @@
  */
 package xyz.lumian.novia.api.gui;
 
+import xyz.lumian.novia.api.core.CoreDefine;
 import xyz.lumian.novia.api.platform.mod.Entrypoint;
 import xyz.lumian.novia.api.platform.mod.IClientEntrypoint;
 import xyz.lumian.novia.api.platform.mod.InitContext;
@@ -42,7 +43,7 @@ import xyz.lumian.novia.api.platform.mod.InitContext;
 
 
 //**********************************************************************************************************************
-@Entrypoint(dependsOn = "novia_core_api")
+@Entrypoint(dependsOn = CoreDefine.ID)
 public class GuiApi
     implements IClientEntrypoint
 {

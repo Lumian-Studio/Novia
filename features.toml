@@ -1,0 +1,66 @@
+########################################################################################################################
+########################################################################################################################
+########################################################################################################################
+# THIS FILE SHOULD NOT BE USED LIKE A CONVENTIONAL VERSION CATALOGUE FOR DEPENDENCIES
+# The versions numbers in this file are the central place to define versions for modules
+[versions]
+# Root modules
+novia       = '1.0.0'
+
+# Plugins
+vinyl       = '1.0.0'
+
+# API Modules
+platform    = '1.0.0'
+core        = '1.0.0'
+config      = '1.0.0'
+gui         = '1.0.0'
+yaml        = '1.0.0'
+toml        = '1.0.0'
+
+
+
+# Plugins in this file describe plugins that are provided by this repository
+# These can be referenced with 'alias()'
+[plugins]
+vinyl = { id = "xyz.lumian.novia-vinyl", version.ref = 'vinyl' }
+
+
+
+# Libraries in this file describe mods and modules that are provided by this repository
+# These are only used internally by Gradle and do not actually represent real Maven coordinates
+[libraries]
+# Loader JARs
+fabric   = { group = 'xyz.lumian.novia.api', name = 'novia-api-fabric',   version.ref = 'novia' }
+neoforge = { group = 'xyz.lumian.novia.api', name = 'novia-api-neoforge', version.ref = 'novia' }
+
+# API Modules
+platform = { group = 'xyz.lumian.novia.api', name = 'novia-platform-api', version.ref = 'platform' }
+core     = { group = 'xyz.lumian.novia.api', name = 'novia-core-api',     version.ref = 'core'     }
+config   = { group = 'xyz.lumian.novia.api', name = 'novia-config-api',   version.ref = 'config'   }
+gui      = { group = 'xyz.lumian.novia.api', name = 'novia-gui-api',      version.ref = 'gui'      }
+yaml     = { group = 'xyz.lumian.novia.api', name = 'novia-yaml-api',     version.ref = 'yaml'     }
+toml     = { group = 'xyz.lumian.novia.api', name = 'novia-toml-api',     version.ref = 'toml'     }
+
+# Tests
+test = { group = 'xyz.lumian.novia.api', name = 'novia-test-mod', version.ref = 'novia' }
+
+
+
+# Bundles in this file describe compounds that Gradle uses to add projects or add TO other projects
+[bundles]
+# This bundle defines the loaders that should be loaded by Gradle (folders follow the convention "platform-{name}")
+platforms = [
+    'fabric',
+    'neoforge',
+]
+
+# This bundle defines the APIs that should be loaded by Gradle (folders follow the convention "{name}-api")
+features = [
+    'platform',
+    'core',
+    'gui',
+    'yaml',
+    # 'config',
+    # 'toml'
+]

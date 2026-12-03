@@ -15,7 +15,7 @@ description = "A useful fabric module for Novia that provides some GUI and gener
 config = "novia-gui-api.client.mixins.json"
 
 [[accessTransformers]]
-file="META-INF/novia-gui-api.cfg"
+file="META-INF/accesstransformer.cfg"
 
 [[dependencies.${id}]]
     modId        = "neoforge"

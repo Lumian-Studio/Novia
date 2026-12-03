@@ -1,4 +1,4 @@
-package xyz.lumian.novia.api.platform.neoforge.noviafml;
+package xyz.lumian.novia.api.platform.neoforge.loader;
 
 import com.google.auto.service.AutoService;
 import com.mojang.datafixers.util.Pair;

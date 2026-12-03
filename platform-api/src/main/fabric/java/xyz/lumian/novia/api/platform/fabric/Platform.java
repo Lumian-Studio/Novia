@@ -1,14 +1,14 @@
 package xyz.lumian.novia.api.platform.fabric;
 
-import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
-import xyz.lumian.novia.api.platform.BasePlatform;
 import xyz.lumian.novia.api.platform.Environment;
+import xyz.lumian.novia.api.platform.IPlatform;
+import xyz.lumian.novia.api.platform.agnostic.PlatformTarget;
 import xyz.lumian.novia.api.platform.event.wrapper.FabricEventAdapter;
 import xyz.lumian.novia.api.platform.event.wrapper.NativeEvent;
 
@@ -18,8 +18,7 @@ import java.nio.file.Path;
 
 //**********************************************************************************************************************
 public class Platform
-    extends BasePlatform
-    implements ModInitializer
+    implements IPlatform
 {
     //******************************************************************************************************************
     static
@@ -97,6 +96,7 @@ public class Platform
     private final Path         modsDir;
     
     //******************************************************************************************************************
+    @PlatformTarget(PlatformTarget.Target.INIT)
     public Platform()
     {
         this.loader      = FabricLoader.getInstance();
@@ -107,9 +107,6 @@ public class Platform
         };
         this.modsDir     = this.loader.getGameDir().resolve("mods");
     }
-    
-    //==================================================================================================================
-    @Override public void onInitialize() {}
     
     //==================================================================================================================
     @Override public Environment getEnvironment() { return this.environment; }

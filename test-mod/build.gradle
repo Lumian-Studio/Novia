@@ -1,10 +1,11 @@
 novia.addFeature project, features.core
 novia.addFeature project, features.gui
 novia.addFeature project, features.yaml
-novia.addFeature project, features.config
+// novia.addFeature project, features.toml
+// novia.addFeature project, features.config
 
 dependencies {
-    if (project.loader_name == "fabric")
+    if (project.loader == "fabric")
     {
         implementation platform.modmenu
     }

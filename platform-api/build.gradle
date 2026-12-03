@@ -1,5 +1,5 @@
 
-if (project.loader_name == "neoforge")
+if (project.loader == "neoforge")
 {
     jar {
         manifest {
@@ -18,4 +18,28 @@ dependencies {
     compileOnly             libs.lombok
     testAnnotationProcessor libs.lombok
     testCompileOnly         libs.lombok
+}
+
+// We define our main injection here as we don't have access to the annotation processor yet
+vinyl {
+    fieldPoint {
+        pointDescriptor = "Lxyz/lumian/novia/api/platform/IPlatform;#INSTANCE"
+        targetClasses   = [
+            "Lxyz/lumian/novia/api/platform/fabric/Platform;",
+            "Lxyz/lumian/novia/api/platform/neoforge/Platform;"
+        ]
+    }
+
+    initTargets([
+        "Lxyz/lumian/novia/api/platform/fabric/Platform;",
+        "Lxyz/lumian/novia/api/platform/neoforge/Platform;"
+    ])
+}
+
+jar {
+    manifest {
+        attributes (
+            'FMLModType': 'LIBRARY'
+        )
+    }
 }

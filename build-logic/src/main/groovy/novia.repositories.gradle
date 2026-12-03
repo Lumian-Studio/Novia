@@ -10,4 +10,9 @@ repositories {
         name = "Terraformers"
         url = "https://maven.terraformersmc.com/"
     }
+
+    mavenCentral()
+    gradlePluginPortal()
+
+    mavenLocal()
 }

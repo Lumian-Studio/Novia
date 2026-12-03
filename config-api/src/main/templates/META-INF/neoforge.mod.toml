@@ -1,6 +1,7 @@
 license         = "MIT"
 issueTrackerURL = "https://github.com/Lumian-Studio/Novia/issues"
 javaVersion     = "${java_version}"
+modLoader       = "noviafml"
 
 [[mods]]
 modId       = "${id}"
@@ -27,20 +28,6 @@ config = "novia-config-api.client.mixins.json"
     modId        = "minecraft"
     type         = "required"
     versionRange = "${minecraft_version}"
-    ordering     = "NONE"
-    side         = "BOTH"
-
-[[dependencies.${id}]]
-    modId        = "novia_platform_api"
-    type         = "required"
-    versionRange = "${novia_platform_version}"
-    ordering     = "NONE"
-    side         = "BOTH"
-
-[[dependencies.${id}]]
-    modId        = "novia_core_api"
-    type         = "required"
-    versionRange = "${novia_core_version}"
     ordering     = "NONE"
     side         = "BOTH"
 

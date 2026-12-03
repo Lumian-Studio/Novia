@@ -1,21 +1,30 @@
+import java.util.stream.Stream
+
 plugins {
     id 'net.fabricmc.fabric-loom'
     id 'com.github.gmazzo.buildconfig'
     id 'novia.repositories'
+    id 'xyz.lumian.novia-vinyl'
 }
 
 layout.buildDirectory.set(file("build/fabric"))
 
-abstract class PlatformToolsFabric {
+abstract class PlatformToolsFabric
+{
     /// Adds an api dependency to the project
     void addFeature(proj, lib)
     {
-        final def loader = proj.loader_name;
+        final sub_proj = proj.project(":${lib.get().name}")
+
         proj.dependencies {
-            final module = ":${lib.get().name}-${loader}"
-            api                       project(module)
-            clientImplementation proj.project(module).sourceSets.client.output
+            api                  sub_proj
+            clientImplementation sub_proj
         }
+    }
+
+    void addFeatures(proj, ...lib)
+    {
+        lib.each { l -> this.addFeature(proj, lib) }
     }
 
     void accessor(proj)
@@ -42,36 +51,48 @@ abstract class PlatformToolsFabric {
     }
 }
 
-extensions.create('novia', PlatformToolsFabric)
+this.extensions.create("novia", PlatformToolsFabric)
 
 group = 'xyz.lumian.novia.api'
 
-def module_id   = ""
-def module_name = ""
+def full_module_id   = ""
+def full_module_name = ""
+
+if (!project.hasProperty('module_name'))
+{
+    throw new InvalidUserCodeException("gradle name is not defined for project '${rootProject.name}'")
+}
 
 if (project.hasProperty('module_id'))
 {
-    if (!project.hasProperty('module_name'))
-    {
-        throw new InvalidUserCodeException("gradle name is not defined for project '${rootProject.name}'")
-    }
+    final module_id   = project.module_id
+    final module_name = project.module_name
 
-    module_id   = "novia-${project.module_id}"
-    module_name = "Novia ${project.module_name}"
-    version     = features[project.module_id].get().version
+    full_module_id   = "novia-${module_id}"
+    full_module_name = "Novia ${module_name}"
 
-    if (project.module_id != "test")
+    final feature = features[module_id].get()
+    version = feature.version
+    group   = feature.group
+
+    if (module_id != "test")
     {
-        module_id   += "-api"
-        module_name += " API"
+        full_module_id   += "-api"
+        full_module_name += " API"
     }
 }
 else
 {
-    module_id   = project.mod_id
-    module_name = project.mod_name
-    version     = features.versions.novia.get()
+    final feature = features[project.loader].get()
+    full_module_id   = feature.name
+    full_module_name = project.module_name
+    version = feature.version
+    group   = feature.group
 }
+
+final mod_id    = full_module_id.replace('-', '_')
+final is_source = (project.hasProperty('is_source')    && project.is_source   .toBoolean())
+final datagen   = (project.hasProperty('do_datagen')   && project.do_datagen  .toBoolean())
 
 configurations {
     nestedJars {
@@ -79,9 +100,15 @@ configurations {
     }
 }
 
+novia {
+    vinyl {
+
+    }
+}
+
 loom.nestJars(tasks.named("jar"), configurations.nestedJars)
 
-base { archivesName = "${module_id}-fabric" }
+base { archivesName = "${full_module_id}-fabric" }
 
 dependencies {
     minecraft libs.minecraft
@@ -101,7 +128,7 @@ loom {
     splitEnvironmentSourceSets()
 
     mods {
-        "${module_id}" {
+        "${mod_id}" {
             sourceSet sourceSets.main
             sourceSet sourceSets.client
         }
@@ -125,34 +152,29 @@ loom {
 sourceSets {
     named('main') {
         resources {
-            srcDir()
-            srcDirs = [
-                'src/main/common/resources',
-                'src/main/fabric/resources'
-            ]
+            srcDirs.remove('src/main/resources')
+            srcDir 'src/main/common/resources'
+            srcDir 'src/main/fabric/resources'
         }
 
         java {
-            srcDirs = [
-                'src/main/common/java',
-                'src/main/fabric/java'
-            ]
+            srcDirs.remove('src/main/java')
+            srcDir 'src/main/common/java'
+            srcDir 'src/main/fabric/java'
         }
     }
 
     named('client') {
         resources {
-            srcDirs = [
-                'src/client/common/resources',
-                'src/client/fabric/resources'
-            ]
+            srcDirs.remove('src/client/resources')
+            srcDir 'src/client/common/resources'
+            srcDir 'src/client/fabric/resources'
         }
 
         java {
-            srcDirs = [
-                'src/client/common/java',
-                'src/client/fabric/java'
-            ]
+            srcDirs.remove('src/client/java')
+            srcDir 'src/client/common/java'
+            srcDir 'src/client/fabric/java'
         }
     }
 }
@@ -197,10 +219,10 @@ loom.log4jConfigs.from "log4j-dev.xml"
 processResources {
     final mc_version = libs.minecraft.get().version
     final fl_version = ">=${platform.fabric.loader.get().version}"
-    final properties = [
+    final props      = [
         version:               project.version,
-        id:                    module_id.replace("-", "_"),
-        name:                  module_name,
+        id:                    mod_id,
+        name:                  full_module_name,
         minecraft_version:     mc_version,
         java_version:          java_version,
         fabric_loader_version: fl_version,
@@ -209,10 +231,10 @@ processResources {
 
     features.bundles.features.get().each { entry ->
         final name = entry.name.split('-')[1]
-        properties.put(("novia_" + name + "_version"), entry.version)
+        props.put(("novia_" + name + "_version"), entry.version)
     }
 
-    inputs.properties properties
+    inputs.properties props
 
     filesMatching("fabric.mod.json") {
         expand inputs.properties
@@ -224,19 +246,21 @@ jar {
     from(rootProject.file("LICENSE.md"))
 }
 
-if (!project.is_source.toBoolean())
+if (!is_source)
 {
     return
 }
 
-if (project.build_define.toBoolean())
+if (project.hasProperty('build_define') && project.build_define.toBoolean())
 {
     buildConfig {
+        generateAtSync = true
+
         final def pkg = (project.group + '.' + project.module_id)
 
         forClass(pkg, (project.module_id.capitalize() + 'Define')) {
-            buildConfigField String.class, 'ID',         module_id.replace("-", "_")
-            buildConfigField String.class, 'NAME',       module_name
+            buildConfigField String.class, 'ID',         mod_id
+            buildConfigField String.class, 'NAME',       full_module_name
             buildConfigField String.class, 'VERSION',    features.versions.novia.get()
             buildConfigField String.class, 'MC_VERSION', libs.versions.minecraft.get()
             buildConfigField String.class, 'PACKAGE',    pkg
@@ -244,13 +268,13 @@ if (project.build_define.toBoolean())
     }
 }
 
-if (project.do_datagen.toBoolean())
+if (datagen)
 {
     fabricApi {
         configureDataGeneration {
             client          = true
             createSourceSet = true
-            modId           = project.mod_id
+            modId           = mod_id + " Data"
         }
     }
 }

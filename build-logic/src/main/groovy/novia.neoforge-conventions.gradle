@@ -1,23 +1,47 @@
+
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev'
     id 'com.github.gmazzo.buildconfig'
     id 'idea'
     id 'novia.repositories'
+    id 'xyz.lumian.novia-vinyl'
 }
 
 layout.buildDirectory.set(file("build/neoforge"))
 
-abstract class PlatformToolsNeo {
+abstract class PlatformToolsNeo
+{
     /// Adds an api dependency to the project
     void addFeature(proj, lib)
     {
-        final def loader = proj.loader_name;
+        final sub_proj = proj.project(":${lib.get().name}")
+
         proj.dependencies {
-            final module = ":${lib.get().name}-${loader}"
-            api                       project(module)
-            clientImplementation proj.project(module).sourceSets.client.output
+            api                  sub_proj
+            clientImplementation sub_proj
         }
+
+        proj.neoForge.mods {
+            register(sub_proj.name.replace('-', '_')) {
+                sourceSet sub_proj.sourceSets.main
+                sourceSet sub_proj.sourceSets.client
+            }
+        }
+    }
+
+    void addPlatform(proj)
+    {
+        final sub_proj = proj.project(":novia-platform-api")
+
+        proj.dependencies {
+            compileOnly sub_proj
+        }
+    }
+
+    void addFeatures(proj, ...lib)
+    {
+        lib.each { l -> this.addFeature(proj, lib) }
     }
 
     void accessor(proj)
@@ -28,7 +52,7 @@ abstract class PlatformToolsNeo {
 
                 if (main_file.exists())
                 {
-                    publish main_file
+                    from main_file
                     return
                 }
 
@@ -36,7 +60,7 @@ abstract class PlatformToolsNeo {
 
                 if (client_file.exists())
                 {
-                    publish client_file
+                    from client_file
                     return
                 }
 
@@ -46,12 +70,12 @@ abstract class PlatformToolsNeo {
     }
 }
 
-extensions.create('novia', PlatformToolsNeo)
+this.extensions.create("novia", PlatformToolsNeo)
 
 group = 'xyz.lumian.novia.api'
 
-def module_id   = ""
-def module_name = ""
+def full_module_id   = ""
+def full_module_name = ""
 
 if (project.hasProperty('module_id'))
 {
@@ -60,22 +84,34 @@ if (project.hasProperty('module_id'))
         throw new InvalidUserCodeException("gradle name is not defined for project '${rootProject.name}'")
     }
 
-    module_id   = "novia-${project.module_id}"
-    module_name = "Novia ${project.module_name}"
-    version     = features[project.module_id].get().version
+    final module_id   = project.module_id
+    final module_name = project.module_name
 
-    if (project.module_id != "test")
+    full_module_id   = "novia-${module_id}"
+    full_module_name = "Novia ${module_name}"
+
+    final feature = features[module_id].get()
+    version = feature.version
+    group   = feature.group
+
+    if (module_id != "test")
     {
-        module_id   += "-api"
-        module_name += " API"
+        full_module_id   += "-api"
+        full_module_name += " API"
     }
 }
 else
 {
-    module_id   = project.mod_id
-    module_name = project.mod_name
-    version     = features.versions.novia.get()
+    final feature = features[project.loader].get()
+    full_module_id   = feature.name
+    full_module_name = project.module_name
+    version = feature.version
+    group   = feature.group
 }
+
+final mod_id    = full_module_id.replace('-', '_')
+final is_source = (project.hasProperty('is_source')    && project.is_source   .toBoolean())
+final datagen   = (project.hasProperty('do_datagen')   && project.do_datagen  .toBoolean())
 
 configurations {
     runtimeClasspath.extendsFrom localRuntime
@@ -84,39 +120,35 @@ configurations {
 sourceSets {
     main {
         resources {
-            srcDirs = [
-                'src/main/common/resources',
-                'src/main/neoforge/resources',
-                'src/generated/resources'
-            ]
+            srcDirs.remove('src/main/resources')
+            srcDir 'src/main/common/resources'
+            srcDir 'src/main/neoforge/resources'
+            srcDir 'src/generated/resources'
 
             exclude("**/*.bbmodel")
             exclude("src/generated/**/.cache")
         }
 
         java {
-            srcDirs = [
-                'src/main/common/java',
-                'src/main/neoforge/java'
-            ]
+            srcDirs.remove('src/main/java')
+            srcDir 'src/main/common/java'
+            srcDir 'src/main/neoforge/java'
         }
     }
 
     client {
         resources {
-            srcDirs = [
-                'src/client/common/resources',
-                'src/client/neoforge/resources'
-            ]
+            srcDirs.remove('src/client/resources')
+            srcDir 'src/client/common/resources'
+            srcDir 'src/client/neoforge/resources'
 
             exclude("**/*.bbmodel")
         }
 
         java {
-            srcDirs = [
-                'src/client/common/java',
-                'src/client/neoforge/java'
-            ]
+            srcDirs.remove('src/client/java')
+            srcDir 'src/client/common/java'
+            srcDir 'src/client/neoforge/java'
         }
 
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
@@ -135,8 +167,12 @@ configurations {
     clientRuntimeOnly   .extendsFrom runtimeOnly
 }
 
+tasks.named("jar") {
+    from sourceSets.client.output
+}
+
 dependencies {
-    if (project.devauth.toBoolean())
+    if (project.hasProperty("devauth") && project.devauth.toBoolean())
     {
         runtimeOnly platform.devauth
     }
@@ -145,7 +181,7 @@ dependencies {
     testRuntimeOnly    platform.junit.platform
 }
 
-base { archivesName = "${module_id}-neoforge" }
+base { archivesName = "${full_module_id}-neoforge" }
 
 final def java_version = libs.versions.java.get().toInteger()
 java.toolchain.languageVersion = JavaLanguageVersion.of(java_version)
@@ -153,50 +189,62 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(java_version)
 neoForge {
     version = platform.versions.loader.get()
 
-    if (project.is_source.toBoolean())
+    if (is_source)
     {
         addModdingDependenciesTo sourceSets.client
 
         mods {
-            "${module_id}" {
-                sourceSet(sourceSets.main)
-                sourceSet(sourceSets.client)
+            "${mod_id}" {
+                sourceSet sourceSets.main
+                sourceSet sourceSets.client
             }
         }
 
         unitTest {
             enable()
-            testedMod = mods.getByName(module_id)
+            testedMod = mods.getByName(mod_id)
         }
     }
 
     runs {
         client {
             client()
-            systemProperty 'neoforge.enabledGameTestNamespaces', module_id
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
             sourceSet = sourceSets.client
         }
 
         server {
             server()
             programArgument '--nogui'
-            systemProperty 'neoforge.enabledGameTestNamespaces', module_id
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
 
         gameTestServer {
             type = "gameTestServer"
-            systemProperty 'neoforge.enabledGameTestNamespaces', module_id
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
 
         data {
             clientData()
-            programArguments.addAll '--mod', module_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+            programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
         }
 
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.DEBUG
             gameDirectory = project.file("run/neoforge")
+
+            jvmArguments.addAll(
+                "-enableassertions",
+                "-Dmixin.debug.verify=true",
+                "-Dmixin.debug.countInjections=true",
+                "-Dmixin.checks.interfaces=true",
+                "-XX:+UseZGC",
+                "-XX:+UseCompactObjectHeaders",
+                "-XX:+AlwaysPreTouch",
+                "-XX:+UseStringDeduplication",
+                "-agentlib:jdwp=transport=dt_socket,server=y,address=*:5005,suspend=y"
+            )
         }
     }
 }
@@ -204,10 +252,10 @@ neoForge {
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     final mc_version = libs.minecraft.get().version
     final fl_version = platform.versions.loader.get()
-    final properties = [
+    final props      = [
         version:           project.version,
-        id:                module_id.replace("-", "_"),
-        name:              module_name,
+        id:                mod_id,
+        name:              full_module_name,
         minecraft_version: mc_version,
         java_version:      java_version,
         neo_version:       fl_version
@@ -215,11 +263,11 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
 
     features.bundles.features.get().each { entry ->
         final name = entry.name.split('-')[1]
-        properties.put(("novia_" + name + "_version"), entry.version)
+        props.put(("novia_" + name + "_version"), entry.version)
     }
 
-    inputs.properties properties
-    expand properties
+    inputs.properties props
+    expand props
 
     from "src/main/templates", "src/client/templates"
     into "build/neoforge/generated/sources/modMetadata"
@@ -229,7 +277,8 @@ sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask             generateModMetadata
 
 tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
+    options.encoding   = 'UTF-8'
+    it.options.release = java_version
 }
 
 idea {
@@ -243,24 +292,22 @@ test {
     useJUnitPlatform()
 }
 
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = java_version
-}
-
-if (!project.is_source.toBoolean())
+if (!is_source)
 {
     return
 }
 
-if (project.build_define.toBoolean())
+if (project.hasProperty('build_define') && project.build_define.toBoolean())
 {
     buildConfig {
+        generateAtSync = true
+
         final def pkg = (project.group + '.' + project.module_id)
 
         forClass(pkg, (project.module_id.capitalize() + 'Define')) {
-            buildConfigField String.class, 'ID',         module_id.replace("-", "_")
-            buildConfigField String.class, 'NAME',       module_name
-            buildConfigField String.class, 'VERSION',    features.versions.novia.get()
+            buildConfigField String.class, 'ID',         mod_id
+            buildConfigField String.class, 'NAME',       full_module_name
+            buildConfigField String.class, 'VERSION',    version
             buildConfigField String.class, 'MC_VERSION', libs.versions.minecraft.get()
             buildConfigField String.class, 'PACKAGE',    pkg
         }

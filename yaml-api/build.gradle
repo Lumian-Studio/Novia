@@ -1,4 +1,4 @@
-novia.addFeature(project, features.core)
+novia.addFeature this, features.core
 
 dependencies {
     implementation libs.snakeyaml

@@ -35,15 +35,22 @@
  */
 package xyz.lumian.novia.api.config;
 
-import net.fabricmc.api.ModInitializer;
 import xyz.lumian.novia.api.config.network.payload.ConfigApiPayloads;
+import xyz.lumian.novia.api.platform.mod.Entrypoint;
+import xyz.lumian.novia.api.platform.mod.IMutualEntrypoint;
+import xyz.lumian.novia.api.platform.mod.InitContext;
 
 
 
 //**********************************************************************************************************************
+@Entrypoint(dependsOn = "novia_gui_api")
 public class ConfigApi
-    implements ModInitializer
+    implements IMutualEntrypoint
 {
     //******************************************************************************************************************
-    @Override public void onInitialize() { ConfigApiPayloads.initialise(); }
+    @Override
+    public void initialise(final InitContext setup)
+    {
+        ConfigApiPayloads.initialise();
+    }
 }

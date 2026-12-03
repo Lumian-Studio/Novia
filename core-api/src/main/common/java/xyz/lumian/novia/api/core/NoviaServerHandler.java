@@ -40,7 +40,7 @@ import net.minecraft.server.MinecraftServer;
 import org.jspecify.annotations.Nullable;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
 import xyz.lumian.novia.api.platform.Environment;
-import xyz.lumian.novia.api.platform.BasePlatform;
+import xyz.lumian.novia.api.platform.IPlatform;
 import xyz.lumian.novia.api.platform.mod.IModEntrypoint;
 import xyz.lumian.novia.api.platform.mod.InitContext;
 
@@ -73,7 +73,7 @@ public final class NoviaServerHandler
         }
         
         NoviaServerHandler.INSTANCE = this;
-        this.serverDataFolder       = BasePlatform.getInstance().getConfigDir().resolve("novia");
+        this.serverDataFolder       = IPlatform.getInstance().getConfigDir().resolve("novia");
     }
 
     //==================================================================================================================

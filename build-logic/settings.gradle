@@ -13,6 +13,9 @@ dependencyResolutionManagement {
         create("libs") {
             from(files("../gradle/libs.versions.toml"))
         }
+        create("features") {
+            from(files("../features.toml"))
+        }
     }
 }
 

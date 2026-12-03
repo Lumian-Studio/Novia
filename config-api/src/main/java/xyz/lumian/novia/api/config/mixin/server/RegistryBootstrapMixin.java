@@ -35,7 +35,6 @@
  */
 package xyz.lumian.novia.api.config.mixin.server;
 
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.registries.BuiltInRegistries;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -43,6 +42,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import xyz.lumian.novia.api.config.ConfigManager;
 import xyz.lumian.novia.api.config.server.ServerConfigManagerHandler;
+import xyz.lumian.novia.api.platform.BasePlatform;
 
 
 
@@ -54,6 +54,6 @@ public abstract class RegistryBootstrapMixin
     @Inject(method = "bootStrap", at = @At("TAIL"))
     private static void initConfigManager(final CallbackInfo ci)
     {
-        new ConfigManager(FabricLoader.getInstance().getConfigDir(), new ServerConfigManagerHandler());
+        new ConfigManager(BasePlatform.getInstance().getConfigDir(), new ServerConfigManagerHandler());
     }
 }

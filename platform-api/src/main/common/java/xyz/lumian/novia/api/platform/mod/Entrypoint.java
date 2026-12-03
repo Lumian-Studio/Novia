@@ -6,7 +6,7 @@ import org.jetbrains.annotations.ApiStatus;
 
 //**********************************************************************************************************************
 /// Specifies a class to be an entry point to a novia backed Minecraft mod. This annotation allows a class to be an
-/// entrypoint for multiple loaders such as Fabric AND NeoForge.
+/// entrypoint for multiple loaders.
 @ApiStatus.Internal
 public @interface Entrypoint
 {
