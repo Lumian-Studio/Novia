@@ -1,0 +1,12 @@
+dependencyResolutionManagement {
+    versionCatalogs {
+        create('features') {
+            from(files('../features.toml'))
+        }
+        create('libs') {
+            from(files('../gradle/libs.versions.toml'))
+        }
+    }
+}
+
+

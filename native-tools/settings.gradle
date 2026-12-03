@@ -1,0 +1,28 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+
+        mavenCentral()
+        gradlePluginPortal()
+
+        mavenLocal()
+    }
+}
+
+dependencyResolutionManagement {
+    versionCatalogs {
+        create('libs') {
+            from(files('../gradle/libs.versions.toml'))
+        }
+        create('features') {
+            from(files('../features.toml'))
+        }
+        create('platform') {
+            from(files("../gradle/neoforge.versions.toml"))
+        }
+    }
+}
+

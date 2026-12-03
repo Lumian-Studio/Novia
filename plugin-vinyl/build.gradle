@@ -1,0 +1,40 @@
+plugins {
+    id 'java-gradle-plugin'
+    id 'maven-publish'
+}
+
+final lib = features.plugins.vinyl.get()
+
+group   = lib.pluginId
+version = lib.version
+
+gradlePlugin {
+    plugins {
+        register(lib.pluginId) {
+            implementationClass = "xyz.lumian.NoviaVinyl"
+        }
+    }
+}
+
+publishing {
+    repositories {
+        mavenLocal()
+    }
+}
+
+repositories {
+    gradlePluginPortal()
+    maven {
+        url = "https://neoforged.net"
+    }
+}
+
+static def getPlugin(provider)
+{
+    final def got = provider.get()
+    return "${got.pluginId}:${got.pluginId}.gradle.plugin:${got.version}"
+}
+
+dependencies {
+    implementation(getPlugin(libs.plugins.moddev))
+}

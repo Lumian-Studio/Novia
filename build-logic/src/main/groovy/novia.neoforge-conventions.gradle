@@ -30,15 +30,6 @@ abstract class PlatformToolsNeo
         }
     }
 
-    void addPlatform(proj)
-    {
-        final sub_proj = proj.project(":novia-platform-api")
-
-        proj.dependencies {
-            compileOnly sub_proj
-        }
-    }
-
     void addFeatures(proj, ...lib)
     {
         lib.each { l -> this.addFeature(proj, lib) }
