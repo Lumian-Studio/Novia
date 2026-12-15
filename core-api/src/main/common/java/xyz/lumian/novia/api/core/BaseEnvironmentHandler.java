@@ -41,7 +41,7 @@ import xyz.lumian.novia.api.platform.Environment;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
 
 import java.nio.file.Path;
-
+import java.util.Optional;
 
 
 //**********************************************************************************************************************
@@ -53,10 +53,11 @@ public abstract class BaseEnvironmentHandler
     protected abstract void shutdownServer(@Nullable MinecraftServer server);
 
     //==================================================================================================================
-    /// Gets the Minecraft server instance, or `null` if there currently is no server
+    /// Gets the currently running Minecraft server instance.
+    /// Will return an empty optional if no server is currently up
     /// (such as in the main menu or in a dedicated multiplayer session).
-    /// @return The running server instance
-    public abstract @Nullable MinecraftServer getServer();
+    /// @return The running server instance, or an empty optional
+    public abstract Optional<MinecraftServer> getServer();
 
     /// Gets the folder where Novia will store its instance data (`<Minecraft>/config/Novia`).
     ///

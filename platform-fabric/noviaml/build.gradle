@@ -1,0 +1,41 @@
+plugins {
+    id 'java-library'
+    id 'novia.repositories'
+}
+
+group   = 'xyz.lumian.noviaml'
+version = features.versions.noviaml.get()
+
+base { archivesName = "noviaml-fabric" }
+
+final def java_version = libs.versions.java.get().toInteger()
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = java_version
+}
+
+java {
+	withSourcesJar()
+
+    sourceCompatibility = java_version
+	targetCompatibility = java_version
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir '../../noviaml/src/main/java'
+        }
+    }
+}
+
+dependencies {
+    api libs.jspecify
+
+    compileOnly         libs.lombok
+    annotationProcessor libs.lombok
+
+    compileOnly(platform.fabric.loader) {
+        transitive = false
+    }
+}

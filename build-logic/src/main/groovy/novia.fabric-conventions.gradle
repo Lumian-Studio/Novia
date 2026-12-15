@@ -4,7 +4,7 @@ plugins {
     id 'net.fabricmc.fabric-loom'
     id 'com.github.gmazzo.buildconfig'
     id 'novia.repositories'
-    id 'xyz.lumian.novia-vinyl'
+    id 'xyz.lumian.novia.vinyl.vinyl-plugin'
 }
 
 layout.buildDirectory.set(file("build/fabric"))
@@ -97,12 +97,6 @@ final datagen   = (project.hasProperty('do_datagen')   && project.do_datagen  .t
 configurations {
     nestedJars {
         transitive = false
-    }
-}
-
-novia {
-    vinyl {
-
     }
 }
 

@@ -41,11 +41,10 @@ import org.jspecify.annotations.Nullable;
 import xyz.lumian.novia.api.core.mutual.LogicalSide;
 import xyz.lumian.novia.api.platform.Environment;
 import xyz.lumian.novia.api.platform.IPlatform;
-import xyz.lumian.novia.api.platform.mod.IModEntrypoint;
-import xyz.lumian.novia.api.platform.mod.InitContext;
+import xyz.lumian.noviaml.mod.IModEntrypoint;
 
 import java.nio.file.Path;
-
+import java.util.Optional;
 
 
 //**********************************************************************************************************************
@@ -80,7 +79,7 @@ public final class NoviaServerHandler
     @Override public void initialise(final InitContext setup) {}
     
     //==================================================================================================================
-    @Override public @Nullable MinecraftServer getServer()       { return this.server; }
+    @Override public Optional<MinecraftServer> getServer()       { return Optional.ofNullable(this.server); }
     @Override public           Path            getDataFolder()   { return this.serverDataFolder; }
     @Override public           Environment     getPhysicalSide() { return Environment.SERVER; }
     

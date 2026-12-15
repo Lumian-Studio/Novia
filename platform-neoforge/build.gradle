@@ -3,18 +3,12 @@ plugins {
 }
 
 subprojects { p ->
-    apply plugin: platform.plugins.conventions.get().pluginId
-
-    if (p.name == "novia-platform-api")
+    if (p.name == "noviaml")
     {
         return
     }
 
-    novia.addFeature p, features.platform
-
-    dependencies {
-        annotationProcessor project(":${features.platform.get().name}")
-    }
+    apply plugin: platform.plugins.conventions.get().pluginId
 }
 
 dependencies {

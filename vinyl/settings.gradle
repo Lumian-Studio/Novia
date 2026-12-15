@@ -1,0 +1,15 @@
+dependencyResolutionManagement {
+    versionCatalogs {
+        create('features') {
+            from(files('../features.toml'))
+        }
+        create('libs') {
+            from(files('../gradle/libs.versions.toml'))
+        }
+    }
+}
+
+include('api', 'plugin')
+
+project(':api').name = "vinyl-api"
+project(':plugin').name = "vinyl-plugin"

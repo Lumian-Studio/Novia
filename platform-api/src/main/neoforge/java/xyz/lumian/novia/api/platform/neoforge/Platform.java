@@ -18,9 +18,10 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import xyz.lumian.novia.api.platform.Environment;
 import xyz.lumian.novia.api.platform.IPlatform;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent;
-import xyz.lumian.novia.api.platform.agnostic.PlatformTarget;
 import xyz.lumian.novia.api.platform.event.wrapper.NativeEvent;
 import xyz.lumian.novia.api.platform.event.wrapper.NeoEventAdapter;
+import xyz.lumian.novia.vinyl.api.PlatformTarget;
+import xyz.lumian.novia.vinyl.api.PointType;
 
 import java.nio.file.Path;
 import java.util.Objects;
@@ -106,7 +107,7 @@ public class Platform
     private final Environment environment;
     
     //******************************************************************************************************************
-    @PlatformTarget(PlatformTarget.Target.INIT)
+    @PlatformTarget
     public Platform()
     {
         this.environment = switch (FMLEnvironment.getDist())

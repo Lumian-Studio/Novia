@@ -1,0 +1,47 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'idea'
+}
+
+final lib = features.vinyl.get()
+group   = lib.group
+version = lib.version
+
+java {
+    withSourcesJar()
+}
+
+publishing {
+    repositories {
+        mavenLocal()
+    }
+
+    publications {
+        maven(MavenPublication) {
+            from components.java
+        }
+    }
+}
+
+final def java_version = libs.versions.java.get().toInteger()
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = java_version
+}
+
+idea {
+    module {
+        downloadJavadoc = true
+        downloadSources = true
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    compileOnly libs.jetbrains.annotations
+    api         libs.jspecify
+}

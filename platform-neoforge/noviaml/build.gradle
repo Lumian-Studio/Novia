@@ -1,0 +1,50 @@
+plugins {
+    id 'java-library'
+    id 'novia.repositories'
+}
+
+group   = 'xyz.lumian.noviaml'
+version = features.versions.noviaml.get()
+
+base { archivesName = "noviaml-fabric" }
+
+final def java_version = libs.versions.java.get().toInteger()
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = java_version
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir '../../noviaml/src/main/java'
+        }
+    }
+}
+
+repositories {
+    maven {
+        name = 'Mojang'
+        url  = 'https://libraries.minecraft.net/'
+    }
+}
+
+jar {
+    manifest {
+        attributes(
+            FMLModType: 'LIBRARY'
+        )
+    }
+}
+
+dependencies {
+    api libs.jspecify
+
+    annotationProcessor libs.autoservice
+    compileOnly         libs.autoservice
+
+    annotationProcessor libs.lombok
+    compileOnly         libs.lombok
+
+    compileOnly platform.fml
+}

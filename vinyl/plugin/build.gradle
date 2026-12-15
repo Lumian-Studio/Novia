@@ -1,0 +1,54 @@
+plugins {
+    id 'java-gradle-plugin'
+    id 'maven-publish'
+    id 'idea'
+}
+
+final plugin_lib = features.plugins.vinyl.get()
+group   = plugin_lib.pluginId.substring(0, plugin_lib.pluginId.lastIndexOf('.'))
+version = plugin_lib.version
+
+gradlePlugin {
+    plugins {
+        register(plugin_lib.pluginId) {
+            implementationClass = "xyz.lumian.novia.vinyl.NoviaVinyl"
+        }
+    }
+}
+
+publishing {
+    repositories {
+        mavenLocal()
+    }
+}
+
+final def java_version = libs.versions.java.get().toInteger()
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = java_version
+}
+
+idea {
+    module {
+        downloadJavadoc = true
+        downloadSources = true
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation libs.apache.commons.io
+    implementation libs.apache.commons.lang
+
+    implementation libs.google.guava
+
+    annotationProcessor libs.lombok
+    compileOnly         libs.lombok
+
+    compileOnly libs.jetbrains.annotations
+
+    implementation project(':vinyl-api')
+}

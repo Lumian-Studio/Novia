@@ -14,7 +14,7 @@ public @interface Bootstrap
     /// is no bootstrap method, nothing will happen.
     ///
     /// If a bootstrap method is declared, it must follow the name of this value, be static and declare either one
-    /// parameter of type [xyz.lumian.novia.api.platform.mod.InitContext] or no parameters.
+    /// parameter of type [xyz.lumian.noviaml.InitContext] or no parameters.
     ///
     /// By default, the method must be named "bootstrap"
     String value() default "bootstrap";

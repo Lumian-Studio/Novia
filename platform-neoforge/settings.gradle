@@ -36,9 +36,18 @@ buildscript {
     }
 }
 
-final t_file    = file('../features.toml')
-final toml      = org.tomlj.Toml.parse(t_file.toPath())
-final features  = toml.getTable('bundles').getArray('features').toList()
+final t_file  = file('../features.toml')
+final toml    = org.tomlj.Toml.parse(t_file.toPath())
+final bundles = toml.getTable('bundles')
+
+final native_projects = bundles.getArray('natives').toList();
+
+native_projects.forEach { p ->
+    include p
+    project(":${p}").name = p
+}
+
+final features  = bundles.getArray('features').toList()
 final libraries = toml.getTable("libraries")
 
 features.forEach { module ->

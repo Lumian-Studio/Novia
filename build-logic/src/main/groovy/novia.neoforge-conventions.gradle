@@ -1,17 +1,17 @@
-
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev'
     id 'com.github.gmazzo.buildconfig'
     id 'idea'
     id 'novia.repositories'
-    id 'xyz.lumian.novia-vinyl'
+    id 'xyz.lumian.novia.vinyl.vinyl-plugin'
 }
 
 layout.buildDirectory.set(file("build/neoforge"))
 
 abstract class PlatformToolsNeo
 {
+    /// Adds an api dependency to the project
     /// Adds an api dependency to the project
     void addFeature(proj, lib)
     {
@@ -104,10 +104,6 @@ final mod_id    = full_module_id.replace('-', '_')
 final is_source = (project.hasProperty('is_source')    && project.is_source   .toBoolean())
 final datagen   = (project.hasProperty('do_datagen')   && project.do_datagen  .toBoolean())
 
-configurations {
-    runtimeClasspath.extendsFrom localRuntime
-}
-
 sourceSets {
     main {
         resources {
@@ -142,12 +138,14 @@ sourceSets {
             srcDir 'src/client/neoforge/java'
         }
 
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
     }
 }
 
 configurations {
+    runtimeClasspath.extendsFrom localRuntime
+
     nestedJars {
         extendsFrom jarJar
         transitive = false

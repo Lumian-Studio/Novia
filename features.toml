@@ -5,25 +5,29 @@
 # The versions numbers in this file are the central place to define versions for modules
 [versions]
 # Root modules
-novia       = '1.0.0'
+novia       = '0.1.0'
 
 # Plugins
-vinyl       = '1.0.0'
+vinyl-plugin = '0.1.0'
+vinyl-api    = '0.1.0'
 
 # API Modules
-platform    = '1.0.0'
-core        = '1.0.0'
-config      = '1.0.0'
-gui         = '1.0.0'
-yaml        = '1.0.0'
-toml        = '1.0.0'
+platform    = '0.1.0'
+core        = '0.1.0'
+config      = '0.1.0'
+gui         = '0.1.0'
+yaml        = '0.1.0'
+toml        = '0.1.0'
+
+# Other project parts
+noviaml     = '0.1.0'
 
 
 
 # Plugins in this file describe plugins that are provided by this repository
 # These can be referenced with 'alias()'
 [plugins]
-vinyl = { id = "xyz.lumian.novia-vinyl", version.ref = 'vinyl' }
+vinyl = { id = 'xyz.lumian.novia.vinyl.vinyl-plugin', version.ref = 'vinyl-plugin' }
 
 
 
@@ -45,6 +49,10 @@ toml     = { group = 'xyz.lumian.novia.api', name = 'novia-toml-api',     versio
 # Tests
 test = { group = 'xyz.lumian.novia.api', name = 'novia-test-mod', version.ref = 'novia' }
 
+# Other things built by this repository
+noviaml = { group = 'xyz.lumian.noviaml',     name = 'noviaml',   version.ref = 'noviaml'   }
+vinyl   = { group = 'xyz.lumian.novia.vinyl', name = 'vinyl-api', version.ref = 'vinyl-api' }
+
 
 
 # Bundles in this file describe compounds that Gradle uses to add projects or add TO other projects
@@ -63,4 +71,10 @@ features = [
     'yaml',
     # 'config',
     # 'toml'
+]
+
+# This bundles defines extra parts included with this repository that are loaded by gradle for each platform
+# (names are as-is and must be defined in their respective "platform-" folders)
+natives = [
+    'noviaml'
 ]

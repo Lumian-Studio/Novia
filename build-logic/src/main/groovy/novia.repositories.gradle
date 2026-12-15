@@ -11,6 +11,11 @@ repositories {
         url = "https://maven.terraformersmc.com/"
     }
 
+    maven {
+        name = 'NeoForged'
+        url  = 'https://maven.neoforged.net/releases'
+    }
+
     mavenCentral()
     gradlePluginPortal()
 

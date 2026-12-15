@@ -35,29 +35,19 @@
  */
 package xyz.lumian.novia.api.core.advancement.criterion;
 
-import net.minecraft.advancements.CriterionTrigger;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
-import xyz.lumian.novia.api.core.CoreApiIds;
+import xyz.lumian.novia.api.platform.bootstrap.Bootstrap;
 
 
 
 //**********************************************************************************************************************
 /// Provides criteria defined by the Novia library.
-public class NoviaCriteriaTriggers
+@Bootstrap
+public final class NoviaCriteriaTriggers
 {
     //******************************************************************************************************************
     /// A criterion for when a player reached a certain value for a given stat.
-    public static final StatReachedTrigger STAT_REACHED
-        = register(CoreApiIds.Criterion.STAT_REACHED, new StatReachedTrigger());
+    public static final StatReachedTrigger STAT_REACHED = new StatReachedTrigger();
 
     //******************************************************************************************************************
-    public static void initialise() {}
-
-    //==================================================================================================================
-    private static <T extends CriterionTrigger<?>> T register(final Identifier id, final T criterion)
-    {
-        return Registry.register(BuiltInRegistries.TRIGGER_TYPES, id, criterion);
-    }
+    
 }

@@ -8,9 +8,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.SharedConstants;
 import xyz.lumian.novia.api.platform.Environment;
 import xyz.lumian.novia.api.platform.IPlatform;
-import xyz.lumian.novia.api.platform.agnostic.PlatformTarget;
 import xyz.lumian.novia.api.platform.event.wrapper.FabricEventAdapter;
 import xyz.lumian.novia.api.platform.event.wrapper.NativeEvent;
+import xyz.lumian.novia.vinyl.api.PlatformTarget;
 
 import java.nio.file.Path;
 
@@ -96,7 +96,7 @@ public class Platform
     private final Path         modsDir;
     
     //******************************************************************************************************************
-    @PlatformTarget(PlatformTarget.Target.INIT)
+    @PlatformTarget
     public Platform()
     {
         this.loader      = FabricLoader.getInstance();

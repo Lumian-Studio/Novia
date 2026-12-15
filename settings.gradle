@@ -2,32 +2,23 @@ buildscript {
 	repositories { mavenCentral() }
 
     dependencies {
-        classpath("org.tomlj:tomlj:1.1.1")
+        classpath('org.tomlj:tomlj:1.1.1')
     }
 }
 
-final toml = org.tomlj.Toml.parse(file("features.toml").toPath())
+final toml = org.tomlj.Toml.parse(file('features.toml').toPath())
 
-// Our plugins
-final plugins = toml.getTable("plugins").toMap()
-
-plugins.each { name, desc ->
-    includeBuild("plugin-${name}")
-}
-
-// Our conventions
+includeBuild('vinyl')
 includeBuild('build-logic')
-//includeBuild('native-tools')
 
-final loaders   = toml.getTable("bundles").getArray("platforms").toList()
-final libraries = toml.getTable("libraries")
+final loaders   = toml.getTable('bundles').getArray('platforms').toList()
+final libraries = toml.getTable('libraries')
 
 // For each platform, we build an extra project hierarchy
 loaders.each { plat ->
-    final platform = "platform-${plat}"
-    final table    = libraries.getTable(plat)
+    final table = libraries.getTable(plat)
 
-    includeBuild(platform) {
-        name = table.get("name")
+    includeBuild("platform-${plat}") {
+        name = table.get('name')
     }
 }

@@ -35,9 +35,11 @@
  */
 package xyz.lumian.novia.api.platform;
 
-import xyz.lumian.novia.api.platform.agnostic.PlatformInject;
+import xyz.lumian.novia.vinyl.api.PlatformPoint;
+import xyz.lumian.novia.vinyl.api.Vinyl;
 
-import java.nio.file.Path;
+import java.nio.file.Path;import java.util.Objects;
+
 
 
 //**********************************************************************************************************************
@@ -52,21 +54,15 @@ import java.nio.file.Path;
 /// (things like name, package or whatever) may or may not change in future.
 public interface IPlatform
 {
-    @PlatformInject(
-        targets = {
-            "xyz.lumian.novia.api.platform.fabric.Platform",
-            "xyz.lumian.novia.api.platform.neoforge.Platform"
-        }
-    )
-    IPlatform INSTANCE = IPlatform.init();
+    @PlatformPoint({
+        "xyz.lumian.novia.api.platform.fabric.Platform",
+        "xyz.lumian.novia.api.platform.neoforge.Platform"
+    })
+    IPlatform INSTANCE = Vinyl.pnative();
     
     //******************************************************************************************************************
-    /// A helper method to shut up the analysis of uninitialised fields.
-    /// This should only be used in conjunction with [PlatformInject] and an existing implementation for it.
-    static <T> T init() { throw new UnsupportedOperationException("unimplemented initialiser"); }
-    
     /// {@return the instance of the platform handler}
-    static IPlatform getInstance() { return IPlatform.INSTANCE; }
+    static IPlatform getInstance() { return Objects.requireNonNull(IPlatform.INSTANCE); }
     
     //******************************************************************************************************************
     /// {@return the environment that the code is running in}

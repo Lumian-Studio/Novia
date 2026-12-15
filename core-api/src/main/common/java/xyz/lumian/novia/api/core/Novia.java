@@ -48,7 +48,9 @@ import xyz.lumian.novia.api.platform.Environment;
 import xyz.lumian.novia.api.platform.IPlatform;
 import xyz.lumian.novia.api.platform.PlatformDefine;
 import xyz.lumian.novia.api.platform.event.index.ServerEvent;
-import xyz.lumian.novia.api.platform.mod.*;
+import xyz.lumian.noviaml.mod.Entrypoint;
+import xyz.lumian.noviaml.mod.IModEntrypoint;
+import xyz.lumian.noviaml.mod.IMutualEntrypoint;
 
 import java.nio.file.Path;
 import java.util.*;
@@ -197,19 +199,18 @@ public final class Novia
     
     //==================================================================================================================
     @Override
-    public void initialise(final InitContext setup)
+    public void initialise(final InitContext ctx)
     {
-        CoreApiBootstrap.init();
-        ((IModEntrypoint) this.handler).initialise(setup);
+        ((IModEntrypoint) this.handler).initialise(ctx);
         
         ServerEvent.STARTING.subscribe(this::initServer);
-        ServerEvent.STOPPING.subscribe(this::initServer);
+        ServerEvent.STOPPING.subscribe(this::shutdownServer);
     }
     
     //==================================================================================================================
-    @Override public @Nullable MinecraftServer getServer()       { return this.handler.getServer(); }
-    @Override public           Path            getDataFolder()   { return this.handler.getDataFolder(); }
-    @Override public           Environment     getPhysicalSide() { return this.handler.getPhysicalSide(); }
+    @Override public Optional<MinecraftServer> getServer()       { return this.handler.getServer(); }
+    @Override public Path                      getDataFolder()   { return this.handler.getDataFolder(); }
+    @Override public Environment               getPhysicalSide() { return this.handler.getPhysicalSide(); }
     
     //==================================================================================================================
     @Override public void initServer(final @Nullable MinecraftServer server) { this.handler.initServer(server); }
