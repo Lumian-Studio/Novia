@@ -44,4 +44,7 @@ repositories {
 dependencies {
     compileOnly libs.jetbrains.annotations
     api         libs.jspecify
+
+    compileOnly         libs.autoservice
+    annotationProcessor libs.autoservice
 }

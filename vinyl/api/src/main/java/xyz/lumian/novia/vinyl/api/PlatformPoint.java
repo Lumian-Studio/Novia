@@ -26,13 +26,14 @@ public @interface PlatformPoint
     ///
     /// Do note that, if multiple of these match classes for just one loader, this will be a compilation error as the
     /// class transformer doesn't know which one to pick.
-    @Language("jvm-class-name")
-    String[] value();
+    ///
+    /// Inner classes must be denoted with a '$' instead of a dot.
+    @Language("jvm-class-name") String[] value();
     
     /// Specifies the method inside the classes specified by [#value()] that will be used to initialise the field
     /// with.
     ///
-    /// If this is left empty, only a constructor annotated with [PointType#INIT] can be used for
-    /// initialisation.
+    /// If this is left empty, for fields only a constructor annotated with [PointType#INIT] can be used for
+    /// initialisation; and for methods the name of the native method will be used instead.
     String method() default "";
 }

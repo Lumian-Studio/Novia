@@ -33,8 +33,9 @@
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
  */
-package xyz.lumian.novia.vinyl;
+package xyz.lumian.novia.vinyl.task;
 
+import lombok.AccessLevel;
 import lombok.Cleanup;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
@@ -60,8 +61,8 @@ import xyz.lumian.novia.vinyl.transform.PlatformTransform;
 import xyz.lumian.novia.vinyl.transform.VinylInjectionException;
 import xyz.lumian.novia.vinyl.util.DescriptorUtil;
 
-import java.io.File;
 import java.io.IOException;
+import java.io.Reader;
 import java.lang.classfile.*;
 import java.lang.classfile.attribute.InnerClassInfo;
 import java.lang.classfile.constantpool.ClassEntry;
@@ -69,6 +70,7 @@ import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AccessFlag;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -77,12 +79,13 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 
 
 //**********************************************************************************************************************
-@Slf4j(topic = "Vinyl")
+@Slf4j(topic = "Vinyl", access = AccessLevel.PACKAGE)
 @CacheableTask
 public abstract class PressTask
     extends DefaultTask
@@ -207,8 +210,12 @@ public abstract class PressTask
                                                  final Collection<InjectionTarget> targets,
                                                  final ModelCache modelCache)
     {
-        final Set<TargetModel> results = new HashSet<>();
+        if (targets.isEmpty())
+        {
+            return Set.of();
+        }
         
+        final Set<TargetModel>                            results     = new HashSet<>();
         final List<Pair<ClassDesc, Set<InjectionTarget>>> target_list = PressTask
             .createPaths(targets, InjectionTarget::descriptor);
         
@@ -239,13 +246,13 @@ public abstract class PressTask
             
             if (container_visibility == EffectiveVisibility.PRIVATE)
             {
-                throw new GradleException("invalid model container '" + cmodel.thisClass().asInternalName()
+                throw new GradleException("invalid target container '" + cmodel.thisClass().asInternalName()
                     + "', effective visibility of class is private which is not allowed");
             }
             
             if (container_visibility.isRestricted())
             {
-                log.warn("model container '{}' has effective {} visibility, "
+                log.warn("target container '{}' has effective {} visibility, "
                             + "this may or may not cause problems downstream",
                         cmodel.thisClass().asInternalName(), container_visibility.asString());
             }
@@ -254,7 +261,7 @@ public abstract class PressTask
             {
                 if (target.descriptor().isField())
                 {
-                    throw new GradleException("invalid model '" + target.descriptor()
+                    throw new GradleException("invalid target '" + target.descriptor()
                         + "', a platform injection model cannot be a field");
                 }
                 
@@ -268,13 +275,13 @@ public abstract class PressTask
                 
                 if (m_models.isEmpty())
                 {
-                    throw new GradleException("no model could be found for '%s' in class model: %s"
+                    throw new GradleException("no target could be found for '%s' in class model: %s"
                         .formatted(target.descriptor(), cmodel.thisClass().asInternalName()));
                 }
                 
                 if (m_models.size() > 1)
                 {
-                    throw new GradleException("ambiguous model found for '%s' in class model '%s': %s"
+                    throw new GradleException("ambiguous target found for '%s' in class model '%s': %s"
                         .formatted(target.descriptor(), cmodel.thisClass().asInternalName(), m_models));
                 }
                 
@@ -291,13 +298,13 @@ public abstract class PressTask
                 if (effective_visibility == EffectiveVisibility.PRIVATE)
                 {
                     throw new GradleException(
-                        "found model '" + target.descriptor() + "' to be effectively private, "
+                        "found target '" + target.descriptor() + "' to be effectively private, "
                             + "targets must be either public, protected or package private");
                 }
                 
                 if (!container_visibility.isRestricted() && effective_visibility.isRestricted())
                 {
-                    log.warn("model method '{}' has effective {} visibility, "
+                    log.warn("target method '{}' has effective {} visibility, "
                                  + "this may or may not cause problems downstream",
                         target.descriptor(), effective_visibility.asString());
                 }
@@ -309,7 +316,7 @@ public abstract class PressTask
                 )
                 {
                     throw new GradleException(
-                        "injection model must either be a constructor or a static method, '"
+                        "injection target must either be a constructor or a static method, '"
                             + target.descriptor() + "' is neither");
                 }
                 
@@ -326,6 +333,15 @@ public abstract class PressTask
                                              final Directory out)
         throws IOException
     {
+        if (pointPairs.isEmpty())
+        {
+            return Set.of();
+        }
+        else if (targetModels.isEmpty())
+        {
+            throw new GradleException("found injection points but no targets were defined");
+        }
+        
         final List<Pair<ClassDesc, Set<PointPair>>> points = PressTask
             .createPaths(pointPairs, PointPair::descriptor);
         
@@ -357,14 +373,19 @@ public abstract class PressTask
                 
                 if (point.descriptor().isField())
                 {
+                    final String target_name = point.targetRef().methodName().orElse(ConstantDescs.INIT_NAME);
                     targets = PressTask.preFilterTargets(point.targetRef(), targetModels)
                         .filter(TargetModel::targetsField)
+                        .filter(target -> target.descriptor().getSymbol().name().equals(target_name))
                         .toList();
                 }
                 else
                 {
+                    final String target_name = point.targetRef().methodName()
+                        .orElse(point.descriptor().getSymbol().name());
                     targets = PressTask.preFilterTargets(point.targetRef(), targetModels)
-                        .filter(target -> target.descriptor().getSymbol().equals(symbol))
+                        .filter(TargetModel::targetsMethod)
+                        .filter(target -> target.descriptor().getSymbol().name().equals(target_name))
                         .toList();
                 }
                 
@@ -430,6 +451,7 @@ public abstract class PressTask
                 {
                     final MethodModel method = cmodel.methods().stream()
                         .filter(mmodel -> mmodel.methodName().equalsString(symbol.name()))
+                        .filter(mmodel -> symbol.test(mmodel.methodTypeSymbol()))
                         .findFirst()
                         .orElseThrow(() ->
                             new GradleException("no method point could be found for '%s' in class model: %s"
@@ -472,7 +494,7 @@ public abstract class PressTask
                     }
                     
                     method_transformers.put(
-                        method.methodName().stringValue(),
+                        (method.methodName().stringValue() + method.methodTypeSymbol().descriptorString()),
                         new MethodTransformer(point.descriptor(), target, relations));
                 }
             }
@@ -495,21 +517,125 @@ public abstract class PressTask
                                                         final Collection<TargetModel> targetModels)
     {
         return targetModels.stream()
-            
             // classes must match
-            .filter(target -> targetRef.classDescriptors().contains(target.descriptor().getOwner()))
+            .filter(target -> targetRef.classDescriptors().contains(target.descriptor().getOwner()));
+    }
+    
+    private static ModelCache createCache(final Path baseDir, final FileCollection classpath)
+    {
+        final List<URL> url_list = new ArrayList<>();
+        
+        try
+        {
+            url_list.add(baseDir.toUri().toURL());
             
-            // name must match
-            .filter(target -> targetRef.methodName()
-                .map(name -> name.equals(target.descriptor().getSymbol().name()))
-                .orElseGet(() -> target.descriptor().getSymbol().name().equals(ConstantDescs.INIT_NAME)));
+            for (final var file : classpath)
+            {
+                url_list.add(file.toURI().toURL());
+            }
+        }
+        catch (final IOException ex)
+        {
+            throw new GradleException("could create classpath resolver", ex);
+        }
+        
+        return new ModelCache(url_list.toArray(URL[]::new));
+    }
+    
+    private static Set<InjectionTarget> readMetaTargets(final Path file)
+    {
+        try (final Reader reader = Files.newBufferedReader(file))
+        {
+            final List<String> lines = reader.readAllLines();
+            
+            return IntStream.range(0, lines.size())
+                .mapToObj(i -> Pair.of(i, lines.get(i)))
+                .flatMap(p ->
+                {
+                    final String line = p.getRight();
+                    
+                    if (line.isBlank())
+                    {
+                        return Stream.empty();
+                    }
+                    
+                    final int delimiter = line.indexOf(' ');
+                    
+                    if (delimiter < 0)
+                    {
+                        throw new GradleException("targets.vinj contains invalid target descriptor on line %s: %s"
+                            .formatted(p.getLeft(), line));
+                    }
+                    
+                    final String type = line.substring(0, delimiter).trim();
+                    final String desc = line.substring(delimiter)   .trim();
+                    
+                    if (type.equals("INIT")) return Stream.of(InjectionTarget.init(desc));
+                    if (type.equals("EXEC")) return Stream.of(InjectionTarget.exec(desc));
+                    
+                    throw new GradleException("targets.vinj target descriptor has invalid type '%s' on line %s"
+                        .formatted(type, p.getLeft()));
+                })
+                .collect(Collectors.toSet());
+        }
+        catch (final IOException ex)
+        {
+            throw new GradleException("could not read Vinyl targets file", ex);
+        }
+    }
+    
+    private static Map<CodeDescriptor, TargetReference> readMetaPoints(final Path file)
+    {
+        try (final Reader reader = Files.newBufferedReader(file))
+        {
+            final List<String> lines = reader.readAllLines();
+            return IntStream.range(0, lines.size())
+                .mapToObj(i -> Pair.of(i, lines.get(i)))
+                .flatMap(p ->
+                {
+                    final String line = p.getRight();
+                    
+                    if (line.isBlank())
+                    {
+                        return Stream.empty();
+                    }
+                    
+                    final boolean is_field;
+                    
+                    if      (line.startsWith("F")) is_field = true;
+                    else if (line.startsWith("M")) is_field = false;
+                    else throw new GradleException(
+                        "points.vinj contains invalid point entry on line %s, unknown type '%s'"
+                            .formatted(p.getLeft(), line.charAt(0)));
+                    
+                    final String[] parts = line.substring(1).split(":");
+                    
+                    if (parts.length != 2)
+                    {
+                        throw new GradleException("points.vinj contains invalid point entry on line %s: %s"
+                            .formatted(p.getLeft(), line));
+                    }
+                    
+                    final CodeDescriptor descriptor = (is_field
+                        ? CodeDescriptor.parseField(parts[0])
+                        : CodeDescriptor.parseMethod(parts[0]));
+                    return Stream.of(Pair.of(descriptor, TargetReference.parse(parts[1])));
+                })
+                .collect(Collectors.toMap(Pair::getKey, Pair::getValue));
+        }
+        catch (final IOException ex)
+        {
+            throw new GradleException("could not read Vinyl points file", ex);
+        }
     }
     
     //******************************************************************************************************************
     @Input
+    @org.gradle.api.tasks.Optional
     public abstract MapProperty<CodeDescriptor, TargetReference> getToConfigure();
     
     @Input
+    @org.gradle.api.tasks.Optional
     public abstract ListProperty<InjectionTarget> getTargets();
     
     @InputFiles
@@ -535,19 +661,30 @@ public abstract class PressTask
         final FileCollection files = this.getClasspath();
         final Path           base  = this.getBuildDir().get().getAsFile().toPath();
         final Directory      out   = this.getOutputDirectory().get();
-        
-        {
-            final File out_file = out.getAsFile();
-            FileUtils.deleteDirectory(out_file);
-        }
+        FileUtils.deleteDirectory(out.getAsFile());
         
         @Cleanup
-        final ModelCache       cache         = new ModelCache(base, this.getCompileClasspath());
-        final Set<TargetModel> target_models = PressTask.parseTargets(base, files, this.getTargets().get(), cache);
+        final ModelCache cache = PressTask.createCache(base, this.getCompileClasspath());
+        
+        final Set<TargetModel> target_models;
+        {
+            final Path                 meta_file = base.resolve("META-INF/vinyl/targets.vinj");
+            final Set<InjectionTarget> targets   = new HashSet<>(files.contains(meta_file.toFile())
+                ? PressTask.readMetaTargets(meta_file)
+                : Set.of());
+            targets.addAll(this.getTargets().getOrElse(List.of()));
+            target_models = PressTask.parseTargets(base, files, targets, cache);
+        }
         
         final Set<Path> transformed;
         {
-            final Collection<PointPair> pairs = this.getToConfigure().get().entrySet().stream()
+            final Path                                 meta_file = base.resolve("META-INF/vinyl/points.vinj");
+            final Map<CodeDescriptor, TargetReference> points    = new HashMap<>(files.contains(meta_file.toFile())
+                ? PressTask.readMetaPoints(meta_file)
+                : Map.of());
+            points.putAll(this.getToConfigure().getOrElse(Map.of()));
+            
+            final Collection<PointPair> pairs = points.entrySet().stream()
                 .map(e -> new PointPair(e.getKey(), e.getValue()))
                 .toList();
             transformed = PressTask.transformPoints(base, files, pairs, target_models, cache, out);
@@ -564,14 +701,17 @@ public abstract class PressTask
                 continue;
             }
             
-            final String     rel_path = base.relativize(path).toString();
-            final ClassDesc  desc     = DescriptorUtil.createDescriptorFromPath(rel_path);
-            final ClassModel model    = cache.tryGetOrCreateModel(desc);
-            
-            if (PlatformTransform.referencesPnative(model))
+            if (path.endsWith(".class"))
             {
-                throw new VinylInjectionException("rogue pnative call in class with no field injection points",
-                    VinylInjectionException.info(desc));
+                final String     rel_path = base.relativize(path).toString();
+                final ClassDesc  desc     = DescriptorUtil.createDescriptorFromPath(rel_path);
+                final ClassModel model    = cache.tryGetOrCreateModel(desc);
+                
+                if (PlatformTransform.referencesPnative(model))
+                {
+                    throw new VinylInjectionException("rogue pnative call in class with no field injection points",
+                        VinylInjectionException.info(desc));
+                }
             }
             
             to_copy.add(path);

@@ -1,7 +1,5 @@
 package xyz.lumian.novia.vinyl.transform;
 
-import org.gradle.api.GradleException;
-import xyz.lumian.novia.vinyl.api.Vinyl;
 import xyz.lumian.novia.vinyl.descriptor.CodeDescriptor;
 import xyz.lumian.novia.vinyl.descriptor.CodeOp;
 import xyz.lumian.novia.vinyl.descriptor.ISymbolDescriptor;
@@ -9,11 +7,10 @@ import xyz.lumian.novia.vinyl.descriptor.ISymbolDescriptor;
 import java.lang.classfile.*;
 import java.lang.classfile.attribute.ConstantValueAttribute;
 import java.lang.classfile.constantpool.MethodRefEntry;
+import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AccessFlag;
-import java.lang.reflect.Method;
-import java.util.Arrays;
 import java.util.Map;
 
 
@@ -23,42 +20,8 @@ public class PlatformTransform
     implements ClassTransform
 {
     //******************************************************************************************************************
-    public static final CodeDescriptor PLATFORM_NATIVE;
-    
-    //------------------------------------------------------------------------------------------------------------------
-    private static final String PLATFORM_NATIVE_NAME = "pnative";
-    
-    //==================================================================================================================
-    static
-    {
-        final Class<Vinyl> vinyl_class = Vinyl.class;
-        
-        try
-        {
-            final Method         pnative      = vinyl_class.getDeclaredMethod(PLATFORM_NATIVE_NAME);
-            final MethodTypeDesc pnative_desc = MethodTypeDesc.of(
-                pnative.getReturnType().describeConstable().orElseThrow(),
-                Arrays.stream(pnative.getParameterTypes())
-                    .map(clazz -> clazz.describeConstable().orElseThrow())
-                    .toList());
-            
-            if (!pnative_desc.returnType().equals(ConstantDescs.CD_Object) || pnative_desc.parameterCount() > 0)
-            {
-                throw new AssertionError("pnative is incompatible");
-            }
-            
-            PLATFORM_NATIVE = CodeDescriptor.ofMethod(
-                vinyl_class.describeConstable().orElseThrow(),
-                PLATFORM_NATIVE_NAME,
-                pnative_desc);
-        }
-        catch (final Exception ex)
-        {
-            throw new GradleException(
-                "could not initialise Vinyl class transformer, are you sure vinyl-api is on the class-path?",
-                ex);
-        }
-    }
+    public static final CodeDescriptor PLATFORM_NATIVE = CodeDescriptor.ofMethod(
+        ClassDesc.of("xyz.lumian.novia.vinyl.api", "Vinyl"), "pnative", MethodTypeDesc.of(ConstantDescs.CD_Object));
     
     //******************************************************************************************************************
     public static boolean referencesPnative(final ClassModel model)
@@ -118,11 +81,12 @@ public class PlatformTransform
                 return;
             }
             
-            final CodeOp transformer = this.methodTransforms.get(mm.methodName().stringValue());
+            final CodeOp transformer = this.methodTransforms
+                .get(mm.methodName().stringValue() + mm.methodTypeSymbol().descriptorString());
             
             if (transformer != null)
             {
-                builder.transformMethod(mm, NativeReplaceTransform.nativeReplaceTransformer(transformer, mm));
+                builder.transformMethod(mm, NativeReplaceTransform.nativeReplaceTransformer(transformer));
                 return;
             }
             

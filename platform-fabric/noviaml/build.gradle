@@ -38,4 +38,6 @@ dependencies {
     compileOnly(platform.fabric.loader) {
         transitive = false
     }
+
+    compileOnly libs.jetbrains.annotations
 }

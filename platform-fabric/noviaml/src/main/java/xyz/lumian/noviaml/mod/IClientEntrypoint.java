@@ -1,6 +1,7 @@
 package xyz.lumian.noviaml.mod;
 
 import net.fabricmc.api.ClientModInitializer;
+import xyz.lumian.noviaml.FabricInitContext;
 
 
 //**********************************************************************************************************************
@@ -11,9 +12,5 @@ public interface IClientEntrypoint
         ClientModInitializer
 {
     //******************************************************************************************************************
-    @Override
-    default void onInitializeClient()
-    {
-        this.initialise(new InitContext());
-    }
+    @Override default void onInitializeClient() { this.initialise(FabricInitContext.INSTANCE); }
 }

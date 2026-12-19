@@ -3,7 +3,6 @@ package xyz.lumian.novia.vinyl.transform;
 import com.google.common.collect.Sets;
 import org.apache.commons.lang3.mutable.MutableInt;
 import org.jspecify.annotations.Nullable;
-import xyz.lumian.novia.vinyl.api.Vinyl;
 import xyz.lumian.novia.vinyl.descriptor.CodeOp;
 import xyz.lumian.novia.vinyl.util.DescriptorUtil;
 
@@ -25,7 +24,7 @@ class InitCodeTransform
     implements CodeTransform
 {
     //******************************************************************************************************************
-    /// Creates a method body validator that verifies that there is no [Vinyl#pnative()] calls outside its intended
+    /// Creates a method body validator that verifies that there is no Vinyl#pnative() calls outside its intended
     /// scope.
     /// @param model The method model that is being processed
     public static CodeTransform pnativeValidator(final MethodModel model)

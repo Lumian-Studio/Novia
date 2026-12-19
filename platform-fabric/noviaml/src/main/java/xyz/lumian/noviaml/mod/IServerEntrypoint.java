@@ -1,6 +1,8 @@
 package xyz.lumian.noviaml.mod;
 
 import net.fabricmc.api.DedicatedServerModInitializer;
+import xyz.lumian.noviaml.FabricInitContext;
+
 
 
 //**********************************************************************************************************************
@@ -11,9 +13,5 @@ public interface IServerEntrypoint
         DedicatedServerModInitializer
 {
     //******************************************************************************************************************
-    @Override
-    default void onInitializeServer()
-    {
-        this.initialise(new InitContext());
-    }
+    @Override default void onInitializeServer() { this.initialise(FabricInitContext.INSTANCE); }
 }

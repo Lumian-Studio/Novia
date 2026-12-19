@@ -47,7 +47,4 @@ public final class NoviaCriteriaTriggers
     //******************************************************************************************************************
     /// A criterion for when a player reached a certain value for a given stat.
     public static final StatReachedTrigger STAT_REACHED = new StatReachedTrigger();
-
-    //******************************************************************************************************************
-    
 }

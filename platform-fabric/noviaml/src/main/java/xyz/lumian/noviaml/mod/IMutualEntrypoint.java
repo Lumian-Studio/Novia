@@ -1,6 +1,7 @@
 package xyz.lumian.noviaml.mod;
 
 import net.fabricmc.api.ModInitializer;
+import xyz.lumian.noviaml.FabricInitContext;
 
 
 //**********************************************************************************************************************
@@ -11,9 +12,5 @@ public interface IMutualEntrypoint
         ModInitializer
 {
     //******************************************************************************************************************
-    @Override
-    default void onInitialize()
-    {
-        this.initialise(new InitContext());
-    }
+    @Override default void onInitialize() { this.initialise(FabricInitContext.INSTANCE); }
 }

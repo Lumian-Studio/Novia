@@ -73,6 +73,12 @@ public final class TargetReference
                 .collect(Collectors.toSet()));
     }
     
+    public static TargetReference parse(final String descriptorString)
+    {
+        final CodeDescriptor descriptor = CodeDescriptor.parseMethod(descriptorString);
+        return new TargetReference(descriptor.getSymbol().name(), Set.of(descriptor.getOwner()));
+    }
+    
     //******************************************************************************************************************
     public Optional<String> methodName() { return Optional.ofNullable(this.methodName); }
     

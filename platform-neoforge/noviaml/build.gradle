@@ -47,4 +47,5 @@ dependencies {
     compileOnly         libs.lombok
 
     compileOnly platform.fml
+    compileOnly libs.jetbrains.annotations
 }

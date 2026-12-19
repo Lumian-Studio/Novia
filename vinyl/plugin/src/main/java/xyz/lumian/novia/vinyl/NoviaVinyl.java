@@ -45,6 +45,7 @@ import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.compile.JavaCompile;
+import xyz.lumian.novia.vinyl.task.PressTask;
 
 import java.util.Optional;
 
@@ -71,7 +72,6 @@ public class NoviaVinyl
         
         final Provider<Directory> build_dir    = project.getLayout().getBuildDirectory()
             .map(dir -> dir.dir("classes/java/" + sourceSet.getName()));
-        final Provider<Directory> classes_root = compile_task.flatMap(JavaCompile::getDestinationDirectory);
         press_task.configure(task ->
         {
             task.dependsOn(compile_task);
@@ -82,10 +82,10 @@ public class NoviaVinyl
             
             task.getTargets()         .set(ext.getInjectionTargets());
             task.getToConfigure()     .set(ext.getInjectionPoints());
-            task.getBuildDir()        .set(classes_root);
+            task.getBuildDir()        .set(compile_output);
             task.getOutputDirectory() .set(build_dir);
             task.getCompileClasspath().setFrom(compile_task.map(JavaCompile::getClasspath));
-            task.getClasspath()       .setFrom(classes_root.map(Directory::getAsFileTree));
+            task.getClasspath()       .setFrom(compile_output.map(Directory::getAsFileTree));
         });
         
         project.getTasks().named(classes_name, (task -> task.dependsOn(press_task)));

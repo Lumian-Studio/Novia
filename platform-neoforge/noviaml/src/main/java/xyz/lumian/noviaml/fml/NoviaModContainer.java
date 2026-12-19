@@ -1,6 +1,7 @@
 package xyz.lumian.noviaml.fml;
 
 import lombok.Getter;
+import lombok.extern.log4j.Log4j2;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.EventBusErrorMessage;
 import net.neoforged.bus.api.BusBuilder;
@@ -16,18 +17,16 @@ import net.neoforged.fml.javafmlmod.AutomaticEventSubscriber;
 import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforgespi.language.IModInfo;
 import net.neoforged.neoforgespi.language.ModFileScanData;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
+import xyz.lumian.noviaml.InitContext;
+import xyz.lumian.noviaml.NeoForgeInitContext;
 import xyz.lumian.noviaml.mod.IClientEntrypoint;
 import xyz.lumian.noviaml.mod.IModEntrypoint;
 import xyz.lumian.noviaml.mod.IMutualEntrypoint;
 import xyz.lumian.noviaml.mod.IServerEntrypoint;
 import xyz.lumian.noviaml.util.DumbPair;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
@@ -37,18 +36,18 @@ import java.util.stream.Stream;
 
 //**********************************************************************************************************************
 @SuppressWarnings("UnstableApiUsage")
+@Log4j2
 public class NoviaModContainer
     extends ModContainer
 {
     //******************************************************************************************************************
-    private static final Logger LOGGER  = LogManager.getLogger();
     private static final Marker LOADING = MarkerManager.getMarker("LOADING");
     
     //******************************************************************************************************************
     private static void onEventFailed(final IEventBus bus, final Event e, final EventListener[] listeners,
                                       final int i, final Throwable throwable)
     {
-        NoviaModContainer.LOGGER.error(new EventBusErrorMessage(e, i, listeners, throwable));
+        log.error(new EventBusErrorMessage(e, i, listeners, throwable));
     }
     
     //******************************************************************************************************************
@@ -65,9 +64,8 @@ public class NoviaModContainer
     {
         super(info);
         
-        NoviaModContainer.LOGGER.debug(NoviaModContainer.LOADING,
-                                       "Creating FMLModContainer instance for {} with entrypoints {}",
-                                       info.getModId(), entrypoints);
+        log.debug(NoviaModContainer.LOADING, "Creating FMLModContainer instance for {} with entrypoints {}",
+                  info.getModId(), entrypoints);
         this.scanResults = scanData;
         this.layer       = gameLayer.findModule(info.getOwningFile().getFile().getId()).orElseThrow();
         this.eventBus    = BusBuilder.builder()
@@ -75,7 +73,7 @@ public class NoviaModContainer
             .markerType(IModBusEvent.class)
             .allowPerPhasePost()
             .build();
-
+        
         final ModLoadingContext ctx = ModLoadingContext.get();
         
         try
@@ -109,29 +107,29 @@ public class NoviaModContainer
                         if (dists.isEmpty())
                         {
                             throw new ClassCastException(
-                                "Class " + cls + " is not a valid entrypoint, it is does not implement any of "
-                                    + Arrays.toString(new Object[]{
-                                        IClientEntrypoint.class, IServerEntrypoint.class, IMutualEntrypoint.class
-                                    }));
+                                "Class %s is not a valid entrypoint, it is does not implement any of %s".formatted(
+                                    cls,
+                                    List.of(
+                                        IClientEntrypoint.class,
+                                        IServerEntrypoint.class,
+                                        IMutualEntrypoint.class
+                                    )));
                         }
                         
                         if (!dists.contains(dist))
                         {
-                            NoviaModContainer.LOGGER.trace(
-                                NoviaModContainer.LOADING,
-                                "Entrypoint {} not eligible for {}", cls, dist.name());
+                            log.trace(NoviaModContainer.LOADING, "Entrypoint {} not eligible for {}", cls, dist.name());
                             return Stream.empty();
                         }
                         
-                        NoviaModContainer.LOGGER.trace(NoviaModContainer.LOADING, "Loaded entrypoint {} with {}",
-                                                       cls.getName(), cls.getClassLoader());
+                        log.trace(NoviaModContainer.LOADING, "Loaded entrypoint {} with {}",
+                                  cls.getName(), cls.getClassLoader());
                         
                         return Stream.of(new DumbPair<>(cls.asSubclass(IModEntrypoint.class), dists));
                     }
                     catch (final Throwable ex)
                     {
-                        NoviaModContainer.LOGGER.error(NoviaModContainer.LOADING, "Failed to load entrypoint {}",
-                                                       className, ex);
+                        log.error(NoviaModContainer.LOADING, "Failed to load entrypoint {}", className, ex);
                         throw new ModLoadingException(ModLoadingIssue
                             .error("fml.modloadingissue.failedtoloadmodclass")
                             .withCause(ex)
@@ -152,8 +150,7 @@ public class NoviaModContainer
     @Override
     protected void constructMod()
     {
-        final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-        final MethodType           type   = MethodType.methodType(void.class, InitContext.class);
+        final InitContext context = new NeoForgeInitContext(this.getModId(), this, this.eventBus);
         
         for (final var clazz : this.modClasses)
         {
@@ -178,17 +175,17 @@ public class NoviaModContainer
                 }
                 
                 final IModEntrypoint entrypoint = (IModEntrypoint) ctor.newInstance();
-                entrypoint.initialise(new InitContext());
+                entrypoint.initialise(context);
                 
-                NoviaModContainer.LOGGER.trace(NoviaModContainer.LOADING, "Loaded mod instance {} of type {}",
-                                               this.getModId(), clazz.getName());
+                log.trace(NoviaModContainer.LOADING, "Loaded mod instance {} of type {}",
+                          this.getModId(), clazz.getName());
             }
             catch (final Throwable th)
             {
                 final Throwable ex = (th instanceof InvocationTargetException ? th.getCause() : th);
-                NoviaModContainer.LOGGER.error(NoviaModContainer.LOADING,
-                                               "Failed to create mod instance. Mod ID: {}, class {}",
-                                               this.getModId(), clazz.getName(), ex);
+                log.error(NoviaModContainer.LOADING, "Failed to create mod instance. Mod ID: {}, class {}",
+                          this.getModId(), clazz.getName(), ex);
+                
                 throw new ModLoadingException(ModLoadingIssue
                     .error("fml.modloadingissue.failedtoloadmod")
                     .withCause(ex)
@@ -198,17 +195,14 @@ public class NoviaModContainer
         
         try
         {
-            NoviaModContainer.LOGGER.trace(NoviaModContainer.LOADING, "Injecting Automatic event subscribers for {}",
-                                           this.getModId());
+            log.trace(NoviaModContainer.LOADING, "Injecting Automatic event subscribers for {}", this.getModId());
             AutomaticEventSubscriber.inject(this, this.scanResults, this.layer);
-            NoviaModContainer.LOGGER.trace(NoviaModContainer.LOADING, "Completed Automatic event subscribers for {}",
-                                           this.getModId());
+            log.trace(NoviaModContainer.LOADING, "Completed Automatic event subscribers for {}", this.getModId());
         }
         catch (final Throwable ex)
         {
-            NoviaModContainer.LOGGER.error(NoviaModContainer.LOADING,
-                                           "Failed to register automatic subscribers. Mod ID: {}",
-                                           this.getModId(), ex);
+            log.error(NoviaModContainer.LOADING, "Failed to register automatic subscribers. Mod ID: {}",
+                      this.getModId(), ex);
             throw new ModLoadingException(ModLoadingIssue
                 .error("fml.modloadingissue.failedtoloadmod")
                 .withCause(ex)

@@ -49,6 +49,4 @@ dependencies {
     compileOnly         libs.lombok
 
     compileOnly libs.jetbrains.annotations
-
-    implementation project(':vinyl-api')
 }
