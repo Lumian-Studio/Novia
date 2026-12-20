@@ -10,8 +10,4 @@ public record NeoForgeInitContext(
     String       modId,
     ModContainer modContainer,
     IEventBus    modEventBus
-) implements InitContext
-{
-    //******************************************************************************************************************
-    
-}
+) implements InitContext {}

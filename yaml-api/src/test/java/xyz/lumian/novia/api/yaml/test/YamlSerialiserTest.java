@@ -280,7 +280,8 @@ public class YamlSerialiserTest
     void serialise()
     {
         // init mod stuff
-        (new YamlApi()).onInitialize();
+        //noinspection DataFlowIssue
+        (new YamlApi()).initialise(null);
         
         final DataResult<Node> node = Value.CODEC.encodeStart(YamlOps.INSTANCE, this.all);
         Assertions.assertTrue(node.isSuccess(), () -> node.error().orElseThrow().message());
@@ -291,7 +292,8 @@ public class YamlSerialiserTest
     void deserialise()
     {
         // init mod stuff
-        (new YamlApi()).onInitialize();
+        //noinspection DataFlowIssue
+        (new YamlApi()).initialise(null);
         
         // This example was AI generated
         @Language("YAML")
@@ -461,7 +463,8 @@ public class YamlSerialiserTest
     void tagTest()
     {
         // init mod stuff
-        (new YamlApi()).onInitialize();
+        //noinspection DataFlowIssue
+        (new YamlApi()).initialise(null);
         
         @Language("YAML")
         final String document = """

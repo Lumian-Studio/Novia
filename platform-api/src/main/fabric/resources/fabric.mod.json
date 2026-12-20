@@ -14,7 +14,9 @@
     "icon": "assets/novia_platform_api/icon.png",
     "environment": "*",
     "entrypoints": {
-        "main": [ "xyz.lumian.novia.api.platform.PlatformApi" ]
+        "main":   [ "xyz.lumian.novia.api.platform.PlatformApiFabric"              ],
+        "client": [ "xyz.lumian.novia.api.platform.client.PlatformApiFabricClient" ],
+        "server": [ "xyz.lumian.novia.api.platform.server.PlatformApiFabricServer" ]
     },
     "mixins": [],
     "depends": {

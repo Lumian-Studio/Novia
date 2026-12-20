@@ -687,10 +687,7 @@ public class PlatformProcessor
                     continue;
                 }
                 
-                if (point_types.isEmpty())
-                {
-                    point_types.add(PointType.INIT);
-                }
+                point_types.add(PointType.INIT);
                 
                 if (!PlatformProcessor.isUnboundConstructor(target))
                 {
@@ -703,6 +700,11 @@ public class PlatformProcessor
             }
             else if (target.getKind() == ElementKind.METHOD)
             {
+                if (point_types.isEmpty())
+                {
+                    point_types.addAll(EnumSet.allOf(PointType.class));
+                }
+                
                 final Set<Modifier> mods = target.getModifiers();
                 
                 if (!mods.contains(Modifier.STATIC))

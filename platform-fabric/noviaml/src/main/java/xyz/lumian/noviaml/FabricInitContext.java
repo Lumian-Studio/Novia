@@ -3,9 +3,6 @@ package xyz.lumian.noviaml;
 
 
 //**********************************************************************************************************************
-public record FabricInitContext()
-    implements InitContext
-{
-    //******************************************************************************************************************
-    public static FabricInitContext INSTANCE = new FabricInitContext();
-}
+public record FabricInitContext(
+    String modId
+) implements InitContext {}

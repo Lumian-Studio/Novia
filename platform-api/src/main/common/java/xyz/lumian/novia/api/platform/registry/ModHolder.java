@@ -43,9 +43,9 @@ public abstract class ModHolder<T>
             .value();
     }
     
-    @Override public Either<ResourceKey<T>, T> unwrap() { return Either.left(this.key); }
-    @Override public Optional<ResourceKey<T>> unwrapKey() { return Optional.of(this.key); }
-    @Override public Kind kind() { return Kind.REFERENCE; }
+    @Override public Either<ResourceKey<T>, T> unwrap()    { return Either.left(this.key); }
+    @Override public Optional<ResourceKey<T>>  unwrapKey() { return Optional.of(this.key); }
+    @Override public Kind                      kind()      { return Kind.REFERENCE; }
     
     //==================================================================================================================
     @Override
@@ -77,10 +77,10 @@ public abstract class ModHolder<T>
         return (holder != null && holder.areComponentsBound());
     }
     
-    @Override public boolean is(final Identifier key) { return this.key.identifier().equals(key); }
-    @Override public boolean is(final ResourceKey<T> key) { return this.key == key; }
+    @Override public boolean is(final Identifier key)                      { return this.key.identifier().equals(key); }
+    @Override public boolean is(final ResourceKey<T> key)                  { return this.key == key; }
     @Override public boolean is(final Predicate<ResourceKey<T>> predicate) { return predicate.test(this.key); }
-    @Override public boolean is(final Holder<T> holder) { return holder.is(this.key); }
+    @Override public boolean is(final Holder<T> holder)                    { return holder.is(this.key); }
     
     @Override
     public boolean is(final TagKey<T> tag)

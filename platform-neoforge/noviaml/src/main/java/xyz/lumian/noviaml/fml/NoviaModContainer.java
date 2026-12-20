@@ -94,6 +94,12 @@ public class NoviaModContainer
                         final Dist          dist  = FMLLoader.getCurrent().getDist();
                         final EnumSet<Dist> dists = EnumSet.noneOf(Dist.class);
                         
+                        if (IMutualEntrypoint.class.isAssignableFrom(cls))
+                        {
+                            dists.add(Dist.CLIENT);
+                            dists.add(Dist.DEDICATED_SERVER);
+                        }
+                        
                         if (IClientEntrypoint.class.isAssignableFrom(cls))
                         {
                             dists.add(Dist.CLIENT);

@@ -18,9 +18,9 @@ import java.lang.annotation.Target;
 public @interface PlatformTarget
 {
     //******************************************************************************************************************
-    /// Specifies the target type upon injection (see [PointType#INIT] and [PointType#EXEC]).
+    /// Specifies the target type upon injection (see [PointType#INIT] and [PointType#EXEC]). Leave empty to not
+    /// restraint the target to a specific type of injection point.
     ///
-    /// An annotated constructor does not need to declare [PointType#INIT] as this is the only type it can be annotated
-    /// with.
+    /// For annotated constructors this must only ever be [PointType#INIT] which can as well be omitted.
     PointType[] value() default {};
 }

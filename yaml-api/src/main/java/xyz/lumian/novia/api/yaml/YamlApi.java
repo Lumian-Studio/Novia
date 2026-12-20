@@ -35,8 +35,8 @@
  */
 package xyz.lumian.novia.api.yaml;
 
-import xyz.lumian.novia.api.platform.mod.IMutualEntrypoint;
-import xyz.lumian.novia.api.platform.mod.InitContext;
+import xyz.lumian.noviaml.mod.IMutualEntrypoint;
+import xyz.lumian.noviaml.InitContext;
 
 
 

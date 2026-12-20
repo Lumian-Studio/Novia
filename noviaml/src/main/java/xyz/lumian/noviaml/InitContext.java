@@ -6,4 +6,6 @@ package xyz.lumian.noviaml;
 public interface InitContext
 {
     //******************************************************************************************************************
+    /// {@return the mod id of the currently initialised context}
+    String modId();
 }
